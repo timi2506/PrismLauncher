@@ -18,6 +18,13 @@
 
 #include "HintOverrideProxyStyle.h"
 
+#ifdef Q_OS_MACOS
+#include <QPainter>
+#include <QPainterPath>
+#include <QStyleOption>
+#include <cmath>
+#endif
+
 HintOverrideProxyStyle::HintOverrideProxyStyle(QStyle* style) : QProxyStyle(style)
 {
     setObjectName(baseStyle()->objectName());
@@ -44,3 +51,68 @@ int HintOverrideProxyStyle::styleHint(QStyle::StyleHint hint,
 
     return QProxyStyle::styleHint(hint, option, widget, returnData);
 }
+
+#ifdef Q_OS_MACOS
+void HintOverrideProxyStyle::drawPrimitive(QStyle::PrimitiveElement element,
+                                           const QStyleOption* option,
+                                           QPainter* painter,
+                                           const QWidget* widget) const
+{
+    if (element == QStyle::PE_IndicatorItemViewItemCheck && baseStyle() &&
+        baseStyle()->objectName().compare(QStringLiteral("macos"), Qt::CaseInsensitive) == 0) {
+        if (!option || !painter) {
+            return;
+        }
+
+        const qreal side = qBound(12.0, qreal(qMin(option->rect.width(), option->rect.height())) - 2.0, 15.0);
+        const QPointF center = QRectF(option->rect).center();
+        const QRectF box(std::round(center.x() - side * 0.5) + 0.5, std::round(center.y() - side * 0.5) + 0.5, side - 1.0, side - 1.0);
+
+        const bool enabled = (option->state & QStyle::State_Enabled);
+        const bool checked = (option->state & QStyle::State_On);
+        const bool partial = (option->state & QStyle::State_NoChange);
+        const bool hovered = (option->state & QStyle::State_MouseOver);
+
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        if (!enabled) {
+            painter->setOpacity(0.45);
+        }
+
+        if (checked || partial) {
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(option->palette.highlight().color());
+            painter->drawRoundedRect(box, 4.0, 4.0);
+
+            QPen markPen(option->palette.highlightedText().color(), 1.85, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+            painter->setPen(markPen);
+            painter->setBrush(Qt::NoBrush);
+            if (partial) {
+                const qreal y = box.center().y();
+                painter->drawLine(QPointF(box.left() + side * 0.25, y), QPointF(box.right() - side * 0.25, y));
+            } else {
+                QPainterPath check;
+                check.moveTo(box.left() + side * 0.22, box.top() + side * 0.52);
+                check.lineTo(box.left() + side * 0.42, box.top() + side * 0.72);
+                check.lineTo(box.left() + side * 0.78, box.top() + side * 0.30);
+                painter->drawPath(check);
+            }
+        } else {
+            const bool isDark = option->palette.color(QPalette::Window).lightness() < 128;
+            if (isDark) {
+                painter->setBrush(QColor(255, 255, 255, hovered ? 28 : 16));
+                painter->setPen(QPen(QColor(255, 255, 255, hovered ? 120 : 82), 1.2));
+            } else {
+                painter->setBrush(QColor(255, 255, 255, 230));
+                painter->setPen(QPen(QColor(0, 0, 0, hovered ? 125 : 88), 1.2));
+            }
+            painter->drawRoundedRect(box, 4.0, 4.0);
+        }
+
+        painter->restore();
+        return;
+    }
+
+    QProxyStyle::drawPrimitive(element, option, painter, widget);
+}
+#endif
