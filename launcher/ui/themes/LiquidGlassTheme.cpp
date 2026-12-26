@@ -26,12 +26,12 @@ QString LiquidGlassTheme::id()
 
 QString LiquidGlassTheme::name()
 {
-    return QObject::tr("Liquid Glass");
+    return QObject::tr("macOS but Better");
 }
 
 QString LiquidGlassTheme::tooltip()
 {
-    return QObject::tr("Modern macOS Liquid Glass theme with translucent sidebar and glass controls");
+    return QObject::tr("Modern native macOS theme with Liquid Glass on macOS 26+ and translucent materials on earlier macOS versions");
 }
 
 QString LiquidGlassTheme::qtTheme()

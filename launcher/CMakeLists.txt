@@ -1164,7 +1164,7 @@ if (APPLE)
 
     set(_dep_target "${CMAKE_OSX_DEPLOYMENT_TARGET}")
     if(NOT _dep_target)
-        set(_dep_target "13.0")
+        set(_dep_target "12.0")
     endif()
 
     set(_swift_archs ${CMAKE_OSX_ARCHITECTURES})
@@ -1442,6 +1442,18 @@ if(APPLE)
         "-framework SwiftUI"
         "-Wl,-rpath,/usr/lib/swift"
     )
+    execute_process(
+        COMMAND xcrun --find swiftc
+        OUTPUT_VARIABLE _prism_swiftc_path
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+    if(_prism_swiftc_path)
+        get_filename_component(_prism_swift_bin_dir "${_prism_swiftc_path}" DIRECTORY)
+        get_filename_component(_prism_swift_usr_dir "${_prism_swift_bin_dir}" DIRECTORY)
+        if(EXISTS "${_prism_swift_usr_dir}/lib/swift/macosx")
+            target_link_directories(Launcher_logic PUBLIC "${_prism_swift_usr_dir}/lib/swift/macosx")
+        endif()
+    endif()
     if(Launcher_ENABLE_UPDATER)
         target_link_libraries(Launcher_logic ${SPARKLE_FRAMEWORK})
     endif()

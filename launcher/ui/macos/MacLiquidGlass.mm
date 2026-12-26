@@ -24,6 +24,8 @@
 #include <objc/runtime.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 
 #include <QAction>
 #include <QImage>
@@ -67,6 +69,20 @@ static NSString* stripMnemonic(const QString& text)
     return out.toNSString();
 }
 
+static BOOL prismUseLiquidGlass()
+{
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
+    if (@available(macOS 26.0, *)) {
+        const char* forceFallback = std::getenv("PRISM_FORCE_MATERIAL_FALLBACK");
+        if (forceFallback && std::strcmp(forceFallback, "1") == 0) {
+            return NO;
+        }
+        return YES;
+    }
+#endif
+    return NO;
+}
+
 static NSImage* symbolImage(NSString* name, NSString* fallbackName = nil)
 {
     NSImage* img = [NSImage imageWithSystemSymbolName:name accessibilityDescription:nil];
@@ -79,9 +95,12 @@ static NSImage* symbolImage(NSString* name, NSString* fallbackName = nil)
     return img;
 }
 
-static NSImage* tintedSymbolImage(NSString* name, NSColor* color)
+static NSImage* tintedSymbolImage(NSString* name, NSColor* color, NSString* fallbackName = nil)
 {
     NSImage* base = [NSImage imageWithSystemSymbolName:name accessibilityDescription:nil];
+    if (!base && fallbackName) {
+        base = [NSImage imageWithSystemSymbolName:fallbackName accessibilityDescription:nil];
+    }
     if (!base) {
         return nil;
     }
@@ -543,8 +562,10 @@ static void applySpecsToOverlay(PrismInteractiveOverlayView* overlay,
             seg.controlSize = NSControlSizeRegular;
             seg.focusRingType = NSFocusRingTypeNone;
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
-            if (@available(macOS 26.0, *)) {
-                seg.borderShape = NSControlBorderShapeCapsule;
+            if (prismUseLiquidGlass()) {
+                if (@available(macOS 26.0, *)) {
+                    seg.borderShape = NSControlBorderShapeCapsule;
+                }
             }
 #endif
             seg.target = entry;
@@ -1042,15 +1063,24 @@ static void applySpecsToOverlay(PrismInteractiveOverlayView* overlay,
         btn.focusRingType = NSFocusRingTypeNone;
         btn.image = symbolImage(@"play.fill");
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
-        if (@available(macOS 26.0, *)) {
-            btn.bezelStyle = NSBezelStyleGlass;
-            btn.borderShape = NSControlBorderShapeCircle;
-            btn.tintProminence = NSTintProminencePrimary;
-            btn.bezelColor = [NSColor colorWithSRGBRed:0.573 green:0.890 blue:0.345 alpha:1.0];
+        if (prismUseLiquidGlass()) {
+            if (@available(macOS 26.0, *)) {
+                btn.bezelStyle = NSBezelStyleGlass;
+                btn.borderShape = NSControlBorderShapeCircle;
+                btn.tintProminence = NSTintProminencePrimary;
+                btn.bezelColor = [NSColor colorWithSRGBRed:0.573 green:0.890 blue:0.345 alpha:1.0];
+            }
         } else
 #endif
         {
-            btn.bezelStyle = NSBezelStyleToolbar;
+            btn.bordered = NO;
+            btn.wantsLayer = YES;
+            btn.layer.cornerRadius = 17.0;
+            btn.layer.masksToBounds = YES;
+            btn.layer.backgroundColor = [NSColor colorWithSRGBRed:0.573 green:0.890 blue:0.345 alpha:0.92].CGColor;
+            btn.layer.borderWidth = 0.75;
+            btn.layer.borderColor = [NSColor colorWithWhite:1.0 alpha:0.26].CGColor;
+            btn.contentTintColor = [NSColor colorWithSRGBRed:0.078 green:0.094 blue:0.063 alpha:1.0];
         }
         [container addSubview:btn];
 
@@ -1167,7 +1197,11 @@ static void applySpecsToOverlay(PrismInteractiveOverlayView* overlay,
     }
     if (self.startButton) {
         self.startButton.image = symbolImage(running ? @"arrow.clockwise" : @"play.fill");
-        self.startButton.enabled = running ? canRestart : canLaunch;
+        const BOOL startEnabled = running ? canRestart : canLaunch;
+        self.startButton.enabled = startEnabled;
+        if (!prismUseLiquidGlass() && self.startButton.layer) {
+            self.startButton.layer.opacity = startEnabled ? 1.0f : 0.45f;
+        }
         self.startButton.toolTip = running ? @"Restart the running instance" : @"Launch (Right-click for options)";
     }
     if (self.launchMenuBadge) {
@@ -1526,8 +1560,8 @@ static void applySpecsToOverlay(PrismInteractiveOverlayView* overlay,
         item.label = @"Cat";
         item.toolTip = @"Toggle cat";
         item.image = self.catChecked
-                         ? tintedSymbolImage(@"cat", [NSColor colorWithSRGBRed:0.573 green:0.890 blue:0.345 alpha:1.0])
-                         : symbolImage(@"cat");
+                         ? tintedSymbolImage(@"cat", [NSColor colorWithSRGBRed:0.573 green:0.890 blue:0.345 alpha:1.0], @"pawprint.fill")
+                         : symbolImage(@"cat", @"pawprint.fill");
         item.target = self;
         item.action = @selector(handleCat:);
         if (@available(macOS 15.0, *)) {
@@ -1539,18 +1573,42 @@ static void applySpecsToOverlay(PrismInteractiveOverlayView* overlay,
 
     if ([itemIdentifier isEqualToString:kItemAdd]) {
         NSToolbarItem* item = [[[NSToolbarItem alloc] initWithItemIdentifier:itemIdentifier] autorelease];
-        item.bordered = YES;
         item.label = @"Add Instance";
         item.toolTip = @"Add Instance";
-        item.image = createAddHexTemplateImage();
-        item.target = self;
-        item.action = @selector(handleAdd:);
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
-        if (@available(macOS 26.0, *)) {
-            item.style = NSToolbarItemStyleProminent;
-            item.backgroundTintColor = [NSColor colorWithSRGBRed:0.573 green:0.890 blue:0.345 alpha:1.0];
+        if (prismUseLiquidGlass()) {
+            if (@available(macOS 26.0, *)) {
+                item.bordered = YES;
+                item.image = createAddHexTemplateImage();
+                item.target = self;
+                item.action = @selector(handleAdd:);
+                item.style = NSToolbarItemStyleProminent;
+                item.backgroundTintColor = [NSColor colorWithSRGBRed:0.573 green:0.890 blue:0.345 alpha:1.0];
+                return item;
+            }
         }
 #endif
+        item.bordered = NO;
+        NSButton* addBtn = [[[NSButton alloc] initWithFrame:NSMakeRect(0, 0, 30, 30)] autorelease];
+        [addBtn setButtonType:NSButtonTypeMomentaryPushIn];
+        addBtn.bordered = NO;
+        addBtn.title = @"";
+        addBtn.imagePosition = NSImageOnly;
+        addBtn.focusRingType = NSFocusRingTypeNone;
+        addBtn.image = createAddHexTemplateImage();
+        addBtn.contentTintColor = [NSColor colorWithSRGBRed:0.078 green:0.094 blue:0.063 alpha:1.0];
+        addBtn.wantsLayer = YES;
+        addBtn.layer.cornerRadius = 15.0;
+        addBtn.layer.masksToBounds = YES;
+        addBtn.layer.backgroundColor = [NSColor colorWithSRGBRed:0.573 green:0.890 blue:0.345 alpha:0.92].CGColor;
+        addBtn.layer.borderWidth = 0.75;
+        addBtn.layer.borderColor = [NSColor colorWithWhite:1.0 alpha:0.26].CGColor;
+        addBtn.translatesAutoresizingMaskIntoConstraints = NO;
+        [addBtn.widthAnchor constraintEqualToConstant:30.0].active = YES;
+        [addBtn.heightAnchor constraintEqualToConstant:30.0].active = YES;
+        addBtn.target = self;
+        addBtn.action = @selector(handleAdd:);
+        item.view = addBtn;
         return item;
     }
 
@@ -1621,20 +1679,43 @@ static void applySpecsToOverlay(PrismInteractiveOverlayView* overlay,
     }
 }
 
-- (void)refreshToolbarState
+- (void)setLegacyToolbarItem:(NSToolbarItemIdentifier)identifier visible:(BOOL)visible anchorIndex:(NSInteger)anchorIdx
 {
-    if (self.updateItem) {
-        if (@available(macOS 15.0, *)) {
-            self.updateItem.hidden = !self.updateVisible;
+    if (!self.toolbar) {
+        return;
+    }
+    NSInteger existingIdx = NSNotFound;
+    for (NSUInteger i = 0; i < self.toolbar.items.count; ++i) {
+        if ([self.toolbar.items[i].itemIdentifier isEqualToString:identifier]) {
+            existingIdx = (NSInteger)i;
+            break;
         }
     }
-    if (self.catItem) {
-        if (@available(macOS 15.0, *)) {
+    if (visible && existingIdx == NSNotFound) {
+        NSInteger insertAt = std::min<NSInteger>(anchorIdx, (NSInteger)self.toolbar.items.count);
+        [self.toolbar insertItemWithItemIdentifier:identifier atIndex:insertAt];
+    } else if (!visible && existingIdx != NSNotFound) {
+        [self.toolbar removeItemAtIndex:existingIdx];
+    }
+}
+
+- (void)refreshToolbarState
+{
+    if (@available(macOS 15.0, *)) {
+        if (self.updateItem) {
+            self.updateItem.hidden = !self.updateVisible;
+        }
+        if (self.catItem) {
             self.catItem.hidden = !self.catVisible;
         }
+    } else {
+        [self setLegacyToolbarItem:kItemUpdate visible:self.updateVisible anchorIndex:7];
+        [self setLegacyToolbarItem:kItemCat visible:self.catVisible anchorIndex:(self.updateVisible ? 8 : 7)];
+    }
+    if (self.catItem) {
         self.catItem.image = self.catChecked
-                                 ? tintedSymbolImage(@"cat", [NSColor colorWithSRGBRed:0.573 green:0.890 blue:0.345 alpha:1.0])
-                                 : symbolImage(@"cat");
+                                 ? tintedSymbolImage(@"cat", [NSColor colorWithSRGBRed:0.573 green:0.890 blue:0.345 alpha:1.0], @"pawprint.fill")
+                                 : symbolImage(@"cat", @"pawprint.fill");
     }
     if (self.toolbar) {
         [self.toolbar validateVisibleItems];

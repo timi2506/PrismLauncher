@@ -28,14 +28,22 @@ import SwiftUI
     case prominentButton = 4
 }
 
-struct RoundedHexagon: Shape {
+struct RoundedHexagon: InsettableShape {
     var cornerRadius: CGFloat = 11.0
+    var insetAmount: CGFloat = 0.0
+
+    nonisolated func inset(by amount: CGFloat) -> some InsettableShape {
+        var copy = self
+        copy.insetAmount += amount
+        return copy
+    }
 
     nonisolated func path(in rect: CGRect) -> Path {
-        let cx = rect.midX
-        let cy = rect.midY
-        let rx = max(1.0, rect.width * 0.5 - 1.0)
-        let ry = max(1.0, rect.height * 0.5 - 1.0)
+        let rRect = rect.insetBy(dx: insetAmount, dy: insetAmount)
+        let cx = rRect.midX
+        let cy = rRect.midY
+        let rx = max(1.0, rRect.width * 0.5 - 1.0)
+        let ry = max(1.0, rRect.height * 0.5 - 1.0)
         let r = min(rx / 0.8660254, ry)
 
         var pts: [CGPoint] = []
@@ -69,8 +77,49 @@ final class PrismSwiftButtonModel: ObservableObject {
     var action: (() -> Void)? = nil
 }
 
+struct PrismMaterialShapeButtonStyle<S: InsettableShape>: ButtonStyle {
+    let shape: S
+    let tint: Color?
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background {
+                if let tint = tint {
+                    ZStack {
+                        shape.fill(.regularMaterial)
+                        shape.fill(tint.opacity(configuration.isPressed ? 0.76 : 0.90))
+                        shape.fill(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.22), Color.clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                    }
+                } else {
+                    ZStack {
+                        shape.fill(.regularMaterial)
+                        shape.fill(Color.white.opacity(configuration.isPressed ? 0.16 : 0.06))
+                    }
+                }
+            }
+            .overlay {
+                shape.strokeBorder(
+                    Color.white.opacity(tint != nil ? 0.26 : 0.20),
+                    lineWidth: 0.75
+                )
+            }
+            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
 struct PrismSwiftGlassButtonView: View {
     @ObservedObject var model: PrismSwiftButtonModel
+
+    private static let forceMaterialFallback: Bool = {
+        ProcessInfo.processInfo.environment["PRISM_FORCE_MATERIAL_FALLBACK"] == "1"
+    }()
 
     private var resolvedTint: Color {
         if let c = model.tintColor {
@@ -87,7 +136,7 @@ struct PrismSwiftGlassButtonView: View {
     }
 
     @ViewBuilder
-    private var buttonContent: some View {
+    private func buttonContent(horizontalPadding: CGFloat = 10) -> some View {
         switch model.kind {
         case .hexProminent:
             ZStack {
@@ -158,7 +207,7 @@ struct PrismSwiftGlassButtonView: View {
                 }
             }
             .foregroundStyle(resolvedGlyphColor)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, horizontalPadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Capsule())
         }
@@ -170,14 +219,14 @@ struct PrismSwiftGlassButtonView: View {
                 model.action?()
             }
         }) {
-            buttonContent
+            buttonContent()
         }
         .buttonStyle(.plain)
         .disabled(!model.isEnabled)
         .opacity(model.isEnabled ? 1.0 : 0.45)
         .environment(\.colorScheme, .dark)
 
-        if #available(macOS 26.0, *) {
+        if #available(macOS 26.0, *), !Self.forceMaterialFallback {
             GlassEffectContainer {
                 switch model.kind {
                 case .hexProminent:
@@ -198,17 +247,68 @@ struct PrismSwiftGlassButtonView: View {
         } else {
             switch model.kind {
             case .hexProminent:
-                baseButton
-                    .background(resolvedTint.opacity(0.9), in: RoundedHexagon(cornerRadius: 11.0))
+                Button(action: {
+                    if model.isEnabled {
+                        model.action?()
+                    }
+                }) {
+                    buttonContent()
+                }
+                .buttonStyle(PrismMaterialShapeButtonStyle(shape: RoundedHexagon(cornerRadius: 11.0), tint: resolvedTint))
+                .disabled(!model.isEnabled)
+                .opacity(model.isEnabled ? 1.0 : 0.45)
+                .environment(\.colorScheme, .dark)
             case .circle:
-                baseButton
-                    .background(.ultraThinMaterial, in: Circle())
-            case .capsule, .standardButton:
-                baseButton
-                    .background(.ultraThinMaterial, in: Capsule())
+                Button(action: {
+                    if model.isEnabled {
+                        model.action?()
+                    }
+                }) {
+                    buttonContent()
+                }
+                .buttonStyle(PrismMaterialShapeButtonStyle(shape: Circle(), tint: nil))
+                .disabled(!model.isEnabled)
+                .opacity(model.isEnabled ? 1.0 : 0.45)
+                .environment(\.colorScheme, .dark)
+            case .capsule:
+                Button(action: {
+                    if model.isEnabled {
+                        model.action?()
+                    }
+                }) {
+                    buttonContent()
+                }
+                .buttonStyle(PrismMaterialShapeButtonStyle(shape: Capsule(), tint: nil))
+                .disabled(!model.isEnabled)
+                .opacity(model.isEnabled ? 1.0 : 0.45)
+                .environment(\.colorScheme, .dark)
+            case .standardButton:
+                Button(action: {
+                    if model.isEnabled {
+                        model.action?()
+                    }
+                }) {
+                    buttonContent(horizontalPadding: 0)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+                .disabled(!model.isEnabled)
+                .opacity(model.isEnabled ? 1.0 : 0.45)
+                .environment(\.colorScheme, .dark)
             case .prominentButton:
-                baseButton
-                    .background(resolvedTint.opacity(0.9), in: Capsule())
+                Button(action: {
+                    if model.isEnabled {
+                        model.action?()
+                    }
+                }) {
+                    buttonContent(horizontalPadding: 0)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(resolvedTint)
+                .controlSize(.regular)
+                .disabled(!model.isEnabled)
+                .opacity(model.isEnabled ? 1.0 : 0.45)
+                .environment(\.colorScheme, .dark)
             }
         }
     }
