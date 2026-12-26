@@ -690,7 +690,7 @@ static void applySpecsToOverlay(PrismInteractiveOverlayView* overlay,
 
 - (void)dealloc
 {
-    [self teardown];
+    [self teardownRestoringWindow:NO];
     [_overlayView release];
     [_buttonEntries release];
     [_segmentedEntries release];
@@ -720,23 +720,27 @@ static void applySpecsToOverlay(PrismInteractiveOverlayView* overlay,
     applySpecsToOverlay(self.overlayView, self.buttonEntries, self.segmentedEntries, buttons, segmentedControls);
 }
 
-- (void)teardown
+- (void)teardownRestoringWindow:(BOOL)restoreWindow
 {
     for (PrismNativeButtonEntry* entry in [self.buttonEntries allValues]) {
         if (entry.hostView) {
             [entry.hostView clearAction];
-            [entry.hostView removeFromSuperview];
+            if (restoreWindow) {
+                [entry.hostView removeFromSuperview];
+            }
         }
     }
     [self.buttonEntries removeAllObjects];
     for (PrismSegmentedEntry* entry in [self.segmentedEntries allValues]) {
-        if (entry.segmentedControl) {
+        if (restoreWindow && entry.segmentedControl) {
             [entry.segmentedControl removeFromSuperview];
         }
     }
     [self.segmentedEntries removeAllObjects];
     if (self.overlayView) {
-        [self.overlayView removeFromSuperview];
+        if (restoreWindow) {
+            [self.overlayView removeFromSuperview];
+        }
         self.overlayView = nil;
     }
     self.window = nil;
@@ -811,7 +815,7 @@ static void applySpecsToOverlay(PrismInteractiveOverlayView* overlay,
 
 - (void)dealloc
 {
-    [self teardown];
+    [self teardownRestoringWindow:NO];
     [_backdropView release];
     [_sidebarEffectView release];
     [_sidebarTintView release];
@@ -1222,18 +1226,28 @@ static void applySpecsToOverlay(PrismInteractiveOverlayView* overlay,
     }
 }
 
-- (void)teardown
+- (void)teardownRestoringWindow:(BOOL)restoreWindow
 {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     if (self.launchMenuBadge) {
         [self.launchMenuBadge clearAction];
     }
+    if (self.toolbar) {
+        self.toolbar.delegate = nil;
+    }
+    if (self.startButton) {
+        self.startButton->onLeftClick = nullptr;
+        self.startButton.target = nil;
+        self.startButton.action = nil;
+    }
     if (self.backdropView) {
-        [self.backdropView removeFromSuperview];
+        if (restoreWindow) {
+            [self.backdropView removeFromSuperview];
+        }
         self.backdropView = nil;
     }
     NSWindow* window = self.window;
-    if (window) {
+    if (restoreWindow && window) {
         window.toolbar = self.originalToolbar;
         window.toolbarStyle = self.originalToolbarStyle;
         window.opaque = self.originalOpaque;
@@ -1244,8 +1258,8 @@ static void applySpecsToOverlay(PrismInteractiveOverlayView* overlay,
         window.titleVisibility = self.originalTitleVisibility;
         window.titlebarAppearsTransparent = self.originalTitlebarTransparent;
         window.appearance = nil;
-        self.window = nil;
     }
+    self.window = nil;
 }
 
 @end
@@ -1322,7 +1336,7 @@ static void applySpecsToOverlay(PrismInteractiveOverlayView* overlay,
 
 - (void)dealloc
 {
-    [self teardown];
+    [self teardownRestoringWindow:NO];
     [_backdropView release];
     [_leftEffectView release];
     [_leftTintView release];
@@ -1759,27 +1773,36 @@ static void applySpecsToOverlay(PrismInteractiveOverlayView* overlay,
     applySpecsToOverlay(self.overlayView, self.buttonEntries, nil, buttons, {});
 }
 
-- (void)teardown
+- (void)teardownRestoringWindow:(BOOL)restoreWindow
 {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
+    if (self.toolbar) {
+        self.toolbar.delegate = nil;
+    }
     if (self.backdropView) {
-        [self.backdropView removeFromSuperview];
+        if (restoreWindow) {
+            [self.backdropView removeFromSuperview];
+        }
         self.backdropView = nil;
     }
     for (PrismNativeButtonEntry* entry in [self.buttonEntries allValues]) {
         if (entry.hostView) {
             [entry.hostView clearAction];
-            [entry.hostView removeFromSuperview];
+            if (restoreWindow) {
+                [entry.hostView removeFromSuperview];
+            }
         }
     }
     [self.buttonEntries removeAllObjects];
     if (self.overlayView) {
-        [self.overlayView removeFromSuperview];
+        if (restoreWindow) {
+            [self.overlayView removeFromSuperview];
+        }
         self.overlayView = nil;
     }
 
     NSWindow* window = self.window;
-    if (window) {
+    if (restoreWindow && window) {
         window.toolbar = self.originalToolbar;
         window.toolbarStyle = self.originalToolbarStyle;
         window.opaque = self.originalOpaque;
@@ -1790,8 +1813,8 @@ static void applySpecsToOverlay(PrismInteractiveOverlayView* overlay,
         window.titleVisibility = self.originalTitleVisibility;
         window.titlebarAppearsTransparent = self.originalTitlebarTransparent;
         window.appearance = nil;
-        self.window = nil;
     }
+    self.window = nil;
 }
 
 @end
@@ -1913,7 +1936,7 @@ void removeMainWindowGlass(QWidget* window)
 
     PrismMainWindowGlassController* controller = objc_getAssociatedObject(nsWindow, kPrismGlassControllerKey);
     if (controller) {
-        [controller teardown];
+        [controller teardownRestoringWindow:YES];
         objc_setAssociatedObject(nsWindow, kPrismGlassControllerKey, nil, OBJC_ASSOCIATION_ASSIGN);
     }
 }
@@ -1975,7 +1998,7 @@ void removeSidebarWindowGlass(QWidget* window)
 
     PrismSidebarWindowController* controller = objc_getAssociatedObject(nsWindow, kPrismSidebarControllerKey);
     if (controller) {
-        [controller teardown];
+        [controller teardownRestoringWindow:YES];
         objc_setAssociatedObject(nsWindow, kPrismSidebarControllerKey, nil, OBJC_ASSOCIATION_ASSIGN);
     }
 }
@@ -2080,7 +2103,7 @@ void removeWindowGlassButtons(QWidget* topWindow)
 
     PrismWindowOverlayController* controller = objc_getAssociatedObject(nsWindow, kPrismWindowOverlayKey);
     if (controller) {
-        [controller teardown];
+        [controller teardownRestoringWindow:YES];
         objc_setAssociatedObject(nsWindow, kPrismWindowOverlayKey, nil, OBJC_ASSOCIATION_ASSIGN);
     }
 }
