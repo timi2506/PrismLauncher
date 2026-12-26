@@ -11,6 +11,11 @@
   <br />This is a <b>fork</b> of the MultiMC Launcher and is <b>not</b> endorsed by it.
 </p>
 
+## Information about this Fork
+This fork adds a modern UI to PrismLauncher specifically targeted at macOS users (macOS 12+), based on this concept tweet: https://x.com/kirdercee/status/2131344235832201339?s=46
+
+DISCLAIMER: This fork was made with AI, though i tested it myself on my M1 Mac running 27.4 beta and my friend's Mac (Intel, macOS 15) :D
+
 ## Installation
 
 - All downloads and instructions for Prism Launcher can be found on our [Website](https://prismlauncher.org/download).
