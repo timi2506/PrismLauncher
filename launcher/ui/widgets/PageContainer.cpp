@@ -168,15 +168,15 @@ void PageContainer::createUI()
     }
     m_header->setFont(headerLabelFont);
 
-    auto* headerHLayout = new QHBoxLayout;
-    headerHLayout->addWidget(m_header);
-    headerHLayout->setContentsMargins(0, 6, 0, 0);
+    m_headerLayout = new QHBoxLayout;
+    m_headerLayout->addWidget(m_header);
+    m_headerLayout->setContentsMargins(0, 6, 0, 0);
 
     m_pageStack->setContentsMargins(0, 0, 0, 0);
     m_pageStack->addWidget(new QWidget(this));
 
     m_layout = new QGridLayout;
-    m_layout->addLayout(headerHLayout, 0, 1, 1, 1);
+    m_layout->addLayout(m_headerLayout, 0, 1, 1, 1);
     m_layout->addWidget(m_pageList, 0, 0, 3, 1);
     m_layout->addLayout(m_pageStack, 1, 1, 1, 1);
     m_layout->setColumnStretch(1, 4);
@@ -289,4 +289,41 @@ void PageContainer::changeEvent(QEvent* event)
         retranslate();
     }
     QWidget::changeEvent(event);
+}
+
+int PageContainer::sidebarWidth() const
+{
+    return m_pageList ? m_pageList->width() : 190;
+}
+
+void PageContainer::applyLiquidGlassStyle(bool enabled, bool hideHeader, int topContentMargin, int sidebarTopPadding)
+{
+    if (enabled) {
+        m_pageList->setFixedWidth(190);
+        m_pageList->setFrameShape(QFrame::NoFrame);
+        m_pageList->setAttribute(Qt::WA_MacShowFocusRect, false);
+        m_pageList->setAttribute(Qt::WA_TranslucentBackground, true);
+        m_pageList->viewport()->setAttribute(Qt::WA_TranslucentBackground, true);
+        m_pageList->viewport()->setAutoFillBackground(false);
+        m_pageList->setStyleSheet(
+            QStringLiteral("QListView { background: transparent; border: none; padding-top: %1px; }").arg(sidebarTopPadding));
+        m_header->setVisible(!hideHeader);
+        if (m_headerLayout) {
+            m_headerLayout->setContentsMargins(14, hideHeader ? 0 : 12, 14, 0);
+        }
+        m_pageStack->setContentsMargins(14, topContentMargin, 14, 10);
+    } else {
+        m_pageList->setMinimumWidth(0);
+        m_pageList->setMaximumWidth(QWIDGETSIZE_MAX);
+        m_pageList->setFrameShape(QFrame::StyledPanel);
+        m_pageList->setAttribute(Qt::WA_TranslucentBackground, false);
+        m_pageList->viewport()->setAttribute(Qt::WA_TranslucentBackground, false);
+        m_pageList->viewport()->setAutoFillBackground(true);
+        m_pageList->setStyleSheet(QString());
+        m_header->setVisible(true);
+        if (m_headerLayout) {
+            m_headerLayout->setContentsMargins(0, 6, 0, 0);
+        }
+        m_pageStack->setContentsMargins(0, 0, 0, 0);
+    }
 }

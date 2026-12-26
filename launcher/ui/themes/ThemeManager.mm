@@ -17,6 +17,7 @@
  */
 
 #include "ThemeManager.h"
+#include "ui/macos/MacLiquidGlass.h"
 
 #include <AppKit/AppKit.h>
 
@@ -33,9 +34,11 @@ void ThemeManager::setTitlebarColorOnMac(WId windowId, const QColor& color)
     if ((window.styleMask & NSWindowStyleMaskTitled) == 0) {
         return;
     }
+    if (MacLiquidGlass::isLiquidGlassManagedWindow((__bridge void*)window)) {
+        return;
+    }
     window.titlebarAppearsTransparent = YES;
     window.backgroundColor = [NSColor colorWithRed:color.redF() green:color.greenF() blue:color.blueF() alpha:color.alphaF()];
-
 }
 
 void ThemeManager::setTitlebarColorOfAllWindowsOnMac(const QColor& color)

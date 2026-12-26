@@ -113,6 +113,15 @@
 #include "ui/themes/ThemeManager.h"
 #include "ui/widgets/EditableLabel.h"
 
+#ifdef Q_OS_MACOS
+#include <QPainter>
+#include <QResizeEvent>
+#include <QShowEvent>
+#include <QVBoxLayout>
+#include "ui/macos/LiquidGlassWidgets.h"
+#include "ui/macos/MacLiquidGlass.h"
+#endif
+
 #include "minecraft/PackProfile.h"
 #include "minecraft/VersionFile.h"
 #include "minecraft/WorldList.h"
@@ -441,6 +450,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     view->setFocus();
 
     retranslateUi();
+
+#ifdef Q_OS_MACOS
+    setupLiquidGlassUi();
+    applyLiquidGlassMode(APPLICATION->themeManager()->isLiquidGlassActive());
+#endif
 }
 
 // macOS always has a native menu bar, so these fixes are not applicable
@@ -606,6 +620,13 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
 
 void MainWindow::updateMainToolBar()
 {
+#ifdef Q_OS_MACOS
+    if (m_liquidGlassEnabled) {
+        ui->menuBar->setVisible(APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
+        ui->mainToolBar->setVisible(false);
+        return;
+    }
+#endif
     ui->menuBar->setVisible(APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
     ui->mainToolBar->setVisible(ui->menuBar->isNativeMenuBar() || !APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
 }
@@ -620,6 +641,18 @@ void MainWindow::updateLaunchButton()
     if (m_selectedInstance)
         m_selectedInstance->populateLaunchMenu(launchMenu);
     ui->actionLaunchInstance->setMenu(launchMenu);
+#ifdef Q_OS_MACOS
+    if (m_glassMoreMenu) {
+        m_glassMoreMenu->clear();
+        if (m_selectedInstance) {
+            m_selectedInstance->populateLaunchMenu(m_glassMoreMenu);
+            m_glassMoreMenu->addSeparator();
+        }
+        m_glassMoreMenu->addAction(ui->actionRenameInstance);
+        m_glassMoreMenu->addAction(ui->actionChangeInstGroup);
+        m_glassMoreMenu->addAction(ui->actionChangeInstIcon);
+    }
+#endif
 }
 
 void MainWindow::updateThemeMenu()
@@ -736,6 +769,9 @@ void MainWindow::updatesAllowedChanged(bool allowed)
         return;
     }
     ui->actionCheckUpdate->setEnabled(allowed);
+#ifdef Q_OS_MACOS
+    syncLiquidGlassToolbarState();
+#endif
 }
 
 /*
@@ -776,12 +812,18 @@ void MainWindow::defaultAccountChanged()
         } else {
             ui->actionAccountsButton->setIcon(face);
         }
+#ifdef Q_OS_MACOS
+        updateLiquidGlassAccount();
+#endif
         return;
     }
 
     // Set the icon to the "no account" icon.
     ui->actionAccountsButton->setIcon(QIcon::fromTheme("noaccount"));
     ui->actionAccountsButton->setText(tr("Accounts"));
+#ifdef Q_OS_MACOS
+    updateLiquidGlassAccount();
+#endif
 }
 
 bool MainWindow::eventFilter(QObject* obj, QEvent* ev)
@@ -860,6 +902,9 @@ void MainWindow::updateCatState()
     m_catSeparator->setVisible(catEnabled);
     ui->actionCAT->setChecked(catVisible);
     setCatBackground(catVisible);
+#ifdef Q_OS_MACOS
+    syncLiquidGlassToolbarState();
+#endif
 }
 
 void MainWindow::runModalTask(Task* task)
@@ -1248,6 +1293,11 @@ void MainWindow::updateInstanceToolIcon(QString new_icon)
     auto icon = APPLICATION->icons()->getIcon(m_currentInstIcon);
     ui->actionChangeInstIcon->setIcon(icon);
     m_changeIconButton->setIcon(icon);
+#ifdef Q_OS_MACOS
+    if (m_glassInspector) {
+        m_glassInspector->setInstanceIcon(icon);
+    }
+#endif
 }
 
 void MainWindow::setSelectedInstanceById(const QString& id)
@@ -1681,6 +1731,11 @@ void MainWindow::changeEvent(QEvent* event)
     if (event->type() == QEvent::LanguageChange) {
         retranslateUi();
     }
+#ifdef Q_OS_MACOS
+    if (event->type() == QEvent::StyleChange && m_glassLeftPane) {
+        applyLiquidGlassMode(APPLICATION->themeManager()->isLiquidGlassActive());
+    }
+#endif
     QMainWindow::changeEvent(event);
 }
 
@@ -1779,6 +1834,9 @@ void MainWindow::instanceChanged(const QModelIndex& current, [[maybe_unused]] co
 
         connect(m_selectedInstance, &BaseInstance::runningStatusChanged, this, &MainWindow::refreshCurrentInstance);
         connect(m_selectedInstance, &BaseInstance::profilerChanged, this, &MainWindow::refreshCurrentInstance);
+#ifdef Q_OS_MACOS
+        updateLiquidGlassInspector();
+#endif
     } else {
         APPLICATION->settings()->set("SelectedInstance", QString());
         selectionBad();
@@ -1812,6 +1870,9 @@ void MainWindow::selectionBad()
     updateLaunchButton();
     m_nameLabel->setText(tr("No Instance Selected"));
     updateInstanceToolIcon("default");
+#ifdef Q_OS_MACOS
+    updateLiquidGlassInspector();
+#endif
 
     // ...and then see if we can enable the previously selected instance
     setSelectedInstanceById(APPLICATION->settings()->get("SelectedInstance").toString());
@@ -1860,6 +1921,11 @@ void MainWindow::updateStatusCenter()
             tr("Total playtime: %1")
                 .arg(Time::prettifyDuration(timePlayed, APPLICATION->settings()->get("ShowGameTimeWithoutDays").toBool())));
     }
+#ifdef Q_OS_MACOS
+    if (m_glassInspector) {
+        m_glassInspector->setTotalPlaytimeText(m_statusCenter->text());
+    }
+#endif
 }
 // "Instance actions" are actions that require an instance to be selected (i.e. "new instance" is not here)
 // Actions that also require other conditions (e.g. a running instance) won't be changed.
@@ -1918,3 +1984,233 @@ void MainWindow::handleInstanceRename(const QString& before, const QString& afte
         APPLICATION->instances()->setInstanceGroup(newID, origGroup);
     }
 }
+
+#ifdef Q_OS_MACOS
+void MainWindow::setupLiquidGlassUi()
+{
+    m_glassLeftPane = new QWidget(ui->centralWidget);
+    m_glassLeftPane->setAttribute(Qt::WA_TranslucentBackground);
+    auto* leftLayout = new QVBoxLayout(m_glassLeftPane);
+    leftLayout->setContentsMargins(0, 0, 0, 0);
+    leftLayout->setSpacing(0);
+
+    m_glassTopSpacer = new QWidget(m_glassLeftPane);
+    m_glassTopSpacer->setFixedHeight(4);
+    m_glassTopSpacer->setAttribute(Qt::WA_TranslucentBackground);
+    leftLayout->addWidget(m_glassTopSpacer);
+
+    m_glassInspector = new LiquidGlassInspectorPanel(ui->centralWidget);
+
+    m_glassAccountWidget = new LiquidGlassAccountWidget(m_glassLeftPane);
+    m_glassAccountWidget->setMenu(ui->accountsMenu);
+
+    m_glassMoreMenu = new QMenu(this);
+    m_glassInspector->setMoreMenu(m_glassMoreMenu);
+    m_glassInspector->setExportMenu(ui->actionExportInstance->menu());
+
+    connect(ui->actionCAT, &QAction::toggled, this, [this](bool) { syncLiquidGlassToolbarState(); });
+
+    connect(m_glassInspector, &LiquidGlassInspectorPanel::changeIconRequested, this, &MainWindow::on_actionChangeInstIcon_triggered);
+    connect(m_glassInspector, &LiquidGlassInspectorPanel::renameRequested, this, &MainWindow::on_actionRenameInstance_triggered);
+    connect(m_glassInspector, &LiquidGlassInspectorPanel::launchRequested, this, [this] {
+        if (m_selectedInstance && m_selectedInstance->isRunning()) {
+            on_actionKillInstance_triggered();
+        } else {
+            on_actionLaunchInstance_triggered();
+        }
+    });
+    connect(m_glassInspector, &LiquidGlassInspectorPanel::killRequested, this, &MainWindow::on_actionKillInstance_triggered);
+    connect(m_glassInspector, &LiquidGlassInspectorPanel::editRequested, this, &MainWindow::on_actionEditInstance_triggered);
+    connect(m_glassInspector, &LiquidGlassInspectorPanel::folderRequested, this, &MainWindow::on_actionViewSelectedInstFolder_triggered);
+    connect(m_glassInspector, &LiquidGlassInspectorPanel::duplicateRequested, this, &MainWindow::on_actionCopyInstance_triggered);
+    connect(m_glassInspector, &LiquidGlassInspectorPanel::shortcutRequested, this, &MainWindow::on_actionCreateInstanceShortcut_triggered);
+    connect(m_glassInspector, &LiquidGlassInspectorPanel::deleteRequested, this, &MainWindow::on_actionDeleteInstance_triggered);
+
+    m_glassLeftPane->hide();
+    m_glassInspector->hide();
+}
+
+void MainWindow::applyLiquidGlassMode(bool enabled)
+{
+    if (!m_glassLeftPane || !m_glassInspector) {
+        return;
+    }
+
+    m_liquidGlassEnabled = enabled;
+
+    if (enabled) {
+        ui->mainToolBar->hide();
+        ui->newsToolBar->hide();
+        ui->instanceToolBar->hide();
+        ui->statusBar->hide();
+        setUnifiedTitleAndToolBarOnMac(false);
+
+        ui->horizontalLayout->removeWidget(view);
+        if (auto* leftLayout = qobject_cast<QVBoxLayout*>(m_glassLeftPane->layout())) {
+            if (leftLayout->indexOf(view) < 0) {
+                leftLayout->addWidget(view, 1);
+            }
+        }
+        if (ui->horizontalLayout->indexOf(m_glassLeftPane) < 0) {
+            ui->horizontalLayout->addWidget(m_glassLeftPane, 1);
+        }
+        if (ui->horizontalLayout->indexOf(m_glassInspector) < 0) {
+            ui->horizontalLayout->addWidget(m_glassInspector, 0);
+        }
+
+        m_glassLeftPane->show();
+        m_glassTopSpacer->show();
+        m_glassAccountWidget->show();
+        m_glassAccountWidget->raise();
+        m_glassInspector->show();
+
+        setAttribute(Qt::WA_TranslucentBackground, true);
+        ui->centralWidget->setAttribute(Qt::WA_TranslucentBackground, true);
+        view->setAttribute(Qt::WA_TranslucentBackground, true);
+        view->viewport()->setAttribute(Qt::WA_TranslucentBackground, true);
+        view->viewport()->setAutoFillBackground(false);
+        view->setStyleSheet(QStringLiteral("QAbstractItemView { background: transparent; border: none; }"));
+
+        MacLiquidGlass::applyMainWindowGlass(this, m_glassInspector->width(), true);
+
+        MacLiquidGlass::ToolbarCallbacks tbCallbacks;
+        tbCallbacks.onNews = [this] { newsButtonClicked(); };
+        tbCallbacks.onSettings = [this] { ui->actionSettings->trigger(); };
+        tbCallbacks.onUpdate = [this] { ui->actionCheckUpdate->trigger(); };
+        tbCallbacks.onCatToggled = [this](bool checked) { ui->actionCAT->setChecked(checked); };
+        tbCallbacks.onAddInstance = [this] { ui->actionAddInstance->trigger(); };
+        tbCallbacks.helpMenu = ui->actionHelpButton->menu();
+        tbCallbacks.foldersMenu = ui->foldersMenu;
+        MacLiquidGlass::configureMainWindowToolbar(this, tbCallbacks);
+
+        syncLiquidGlassToolbarState();
+        updateLiquidGlassAccount();
+        updateLiquidGlassInspector();
+        updateLaunchButton();
+        view->updateGeometries();
+        syncLiquidGlassPills();
+    } else {
+        MacLiquidGlass::removeMainWindowGlass(this);
+
+        m_glassLeftPane->hide();
+        m_glassInspector->hide();
+
+        if (auto* leftLayout = qobject_cast<QVBoxLayout*>(m_glassLeftPane->layout())) {
+            leftLayout->removeWidget(view);
+        }
+        ui->horizontalLayout->removeWidget(m_glassLeftPane);
+        ui->horizontalLayout->removeWidget(m_glassInspector);
+        if (ui->horizontalLayout->indexOf(view) < 0) {
+            ui->horizontalLayout->addWidget(view, 1);
+        }
+
+        setAttribute(Qt::WA_TranslucentBackground, false);
+        ui->centralWidget->setAttribute(Qt::WA_TranslucentBackground, false);
+        view->setAttribute(Qt::WA_TranslucentBackground, false);
+        view->viewport()->setAttribute(Qt::WA_TranslucentBackground, false);
+        view->viewport()->setAutoFillBackground(true);
+        view->setStyleSheet(QString());
+
+        updateMainToolBar();
+        ui->newsToolBar->setVisible(ui->newsToolBar->toggleViewAction()->isChecked());
+        ui->instanceToolBar->setVisible(ui->instanceToolBar->toggleViewAction()->isChecked());
+        setStatusBarVisibility(APPLICATION->settings()->get("StatusBarVisible").toBool());
+        setUnifiedTitleAndToolBarOnMac(true);
+        view->updateGeometries();
+    }
+}
+
+void MainWindow::syncLiquidGlassToolbarState()
+{
+    if (!m_liquidGlassEnabled) {
+        return;
+    }
+    MacLiquidGlass::updateToolbarState(this, ui->actionCheckUpdate->isVisible(), ui->actionCheckUpdate->isEnabled(),
+                                       ui->actionCAT->isVisible(), ui->actionCAT->isChecked(),
+                                       newsLabel ? newsLabel->text() : tr("News"));
+}
+
+void MainWindow::syncLiquidGlassPills()
+{
+    if (!m_liquidGlassEnabled || !m_glassLeftPane || !m_glassInspector || !m_glassAccountWidget) {
+        return;
+    }
+
+    const int accountX = 16;
+    const int accountY = std::max(56, m_glassLeftPane->height() - m_glassAccountWidget->height() - 14);
+    m_glassAccountWidget->move(accountX, accountY);
+    m_glassAccountWidget->raise();
+
+    QList<MacLiquidGlass::NativeButtonSpec> buttons;
+    buttons.append(m_glassInspector->collectNativeButtons(this));
+    buttons.append(m_glassAccountWidget->nativeButtonSpec(this));
+
+    MacLiquidGlass::updateMainWindowLayout(this, m_glassInspector->width(), buttons);
+}
+
+void MainWindow::updateLiquidGlassAccount()
+{
+    if (!m_glassAccountWidget) {
+        return;
+    }
+
+    MinecraftAccountPtr account = APPLICATION->accounts()->defaultAccount();
+    if (account && !account->profileName().isEmpty()) {
+        const QString name = profileInUseFilter(account->displayName(), account->isInUse());
+        const QByteArray& skinBytes = account->accountData()->minecraftProfile.skin.data;
+        QPixmap bust;
+        QPixmap skin;
+        if (!skinBytes.isEmpty() && skin.loadFromData(skinBytes, "PNG")) {
+            QPixmap canvas(16, 16);
+            canvas.fill(Qt::transparent);
+            QPainter p(&canvas);
+            p.drawPixmap(4, 0, skin.copy(8, 8, 8, 8));
+            p.drawPixmap(4, 0, skin.copy(40, 8, 8, 8));
+            p.drawPixmap(4, 8, skin.copy(20, 20, 8, 8));
+            p.drawPixmap(0, 8, skin.copy(44, 20, 4, 8));
+            p.drawPixmap(12, 8, skin.copy(44, 20, 4, 8));
+            if (skin.height() >= 64) {
+                p.drawPixmap(4, 8, skin.copy(20, 36, 8, 8));
+                p.drawPixmap(0, 8, skin.copy(44, 36, 4, 8));
+                p.drawPixmap(12, 8, skin.copy(52, 52, 4, 8));
+            }
+            p.end();
+            bust = canvas.scaled(64, 64, Qt::KeepAspectRatio, Qt::FastTransformation);
+        } else {
+            bust = account->getFace(64, 64);
+        }
+        m_glassAccountWidget->setAccount(name, bust);
+    } else {
+        m_glassAccountWidget->setAccount(tr("Accounts"), QPixmap());
+    }
+    syncLiquidGlassPills();
+}
+
+void MainWindow::updateLiquidGlassInspector()
+{
+    if (!m_glassInspector) {
+        return;
+    }
+    const QIcon icon = m_selectedInstance ? APPLICATION->icons()->getIcon(m_selectedInstance->iconKey()) : QIcon();
+    const QString versionText = (m_selectedInstance && m_statusLeft) ? m_statusLeft->text().section(QLatin1Char(','), 0, 0).trimmed() : QString();
+    m_glassInspector->setInstance(m_selectedInstance, icon, versionText, m_statusCenter ? m_statusCenter->text() : QString());
+    syncLiquidGlassPills();
+}
+
+void MainWindow::resizeEvent(QResizeEvent* event)
+{
+    QMainWindow::resizeEvent(event);
+    if (m_liquidGlassEnabled) {
+        syncLiquidGlassPills();
+    }
+}
+
+void MainWindow::showEvent(QShowEvent* event)
+{
+    QMainWindow::showEvent(event);
+    if (m_liquidGlassEnabled) {
+        MacLiquidGlass::applyMainWindowGlass(this, m_glassInspector ? m_glassInspector->width() : 245, true);
+        syncLiquidGlassPills();
+    }
+}
+#endif

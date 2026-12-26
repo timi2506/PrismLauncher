@@ -30,6 +30,10 @@
 #include "ui/themes/CatPack.h"
 #include "ui/themes/CustomTheme.h"
 #include "ui/themes/DarkTheme.h"
+#ifdef Q_OS_MACOS
+#include "ui/macos/MacLiquidGlassButtons.h"
+#include "ui/themes/LiquidGlassTheme.h"
+#endif
 #include "ui/themes/SystemTheme.h"
 
 #include "Application.h"
@@ -143,6 +147,9 @@ void ThemeManager::initializeWidgets()
 {
     themeDebugLog() << "<> Initializing Widget Themes";
     themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<SystemTheme>(m_defaultStyle, m_defaultPalette, true));
+#ifdef Q_OS_MACOS
+    themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<LiquidGlassTheme>());
+#endif
     auto darkThemeId = addTheme(std::make_unique<DarkTheme>());
     themeDebugLog() << "Loading Built-in Theme:" << darkThemeId;
     themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<BrightTheme>());
@@ -268,7 +275,11 @@ void ThemeManager::setApplicationTheme(const QString& name, bool initial)
     if (themeIter != m_themes.end()) {
         auto& theme = themeIter->second;
         themeDebugLog() << "applying theme" << theme->name();
+        m_currentThemeId = name;
         theme->apply(initial);
+#ifdef Q_OS_MACOS
+        MacLiquidGlassButtonManager::instance()->setEnabled(isLiquidGlassActive());
+#endif
         setTitlebarColorOfAllWindowsOnMac(qApp->palette().window().color());
 
         m_logColors = theme->logColorScheme();

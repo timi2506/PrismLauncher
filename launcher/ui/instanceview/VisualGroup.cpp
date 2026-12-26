@@ -42,6 +42,10 @@
 #include <QPainter>
 #include <QtMath>
 #include <utility>
+#include "Application.h"
+#include "InstanceList.h"
+#include "InstanceView.h"
+#include "ui/themes/ThemeManager.h"
 
 #include "Application.h"
 
@@ -147,33 +151,43 @@ void VisualGroup::drawHeader(QPainter* painter, const QStyleOptionViewItem& opti
 {
     const QString& iconKey = APPLICATION->instances()->getGroupIconKey(text);
     bool hasIcon = !iconKey.isEmpty();
+    const bool liquidGlass = APPLICATION->themeManager()->isLiquidGlassActive();
 
     QRect optRect = option.rect;
     optRect.setTop(optRect.top() + 7);
     QFont font(QApplication::font());
-    font.setBold(true);
+    if (liquidGlass) {
+        font.setPointSizeF(13.0);
+        font.setWeight(QFont::Medium);
+    } else {
+        font.setBold(true);
+    }
     const QFontMetrics fontMetrics = QFontMetrics(font);
     painter->setFont(font);
 
     QPen pen;
-    pen.setWidth(2);
-    QColor penColor = option.palette.text().color();
-    penColor.setAlphaF(0.6f);
+    pen.setWidthF(liquidGlass ? 1.5 : 2.0);
+    QColor penColor = liquidGlass ? QColor(174, 174, 178) : option.palette.text().color();
+    if (!liquidGlass) {
+        penColor.setAlphaF(0.6f);
+    }
     pen.setColor(penColor);
+    pen.setCapStyle(Qt::RoundCap);
+    pen.setJoinStyle(Qt::RoundJoin);
     painter->setPen(pen);
     painter->setRenderHint(QPainter::Antialiasing);
 
     // sizes and offsets, to keep things consistent below
-    const int arrowOffsetLeft = fontMetrics.height() / 2 + 7;
-    const int iconOffsetLeft = arrowOffsetLeft * 2;
-    const int textOffsetLeft = hasIcon ? iconOffsetLeft * 2 - fontMetrics.height() / 2 : iconOffsetLeft;
+    const int arrowOffsetLeft = fontMetrics.height() / 2 + (liquidGlass ? 14 : 7);
+    const int iconOffsetLeft = liquidGlass ? (arrowOffsetLeft + fontMetrics.height() / 2 + 10) : (arrowOffsetLeft * 2);
+    const int textOffsetLeft = hasIcon ? (liquidGlass ? (iconOffsetLeft + int(fontMetrics.height() * 1.2) + 6) : (iconOffsetLeft * 2 - fontMetrics.height() / 2)) : iconOffsetLeft;
     const int centerHeight = optRect.top() + fontMetrics.height() / 2;
     const int iconSize = fontMetrics.height() * 1.2;
     const QString& textToDraw = text.isEmpty() ? QObject::tr("Ungrouped") : text;
 
     // BEGIN: arrow
     {
-        constexpr int arrowSize = 6;
+        constexpr int arrowSize = 5;
         QPolygon arrowPolygon;
         if (collapsed) {
             arrowPolygon << QPoint(arrowOffsetLeft - arrowSize / 2, centerHeight - arrowSize)
@@ -220,17 +234,21 @@ void VisualGroup::drawHeader(QPainter* painter, const QStyleOptionViewItem& opti
 
     // BEGIN: horizontal line
     {
-        penColor.setAlphaF(0.05f);
+        if (liquidGlass) {
+            penColor = QColor(255, 255, 255, 26);
+        } else {
+            penColor.setAlphaF(0.05f);
+        }
+        pen.setWidth(1);
         pen.setColor(penColor);
         painter->setPen(pen);
         // startPoint is left + arrow + text + space
-        const int startPoint = optRect.left() + fontMetrics.height() +
-                               fontMetrics.size(Qt::AlignLeft | Qt::AlignVCenter, textToDraw).width() + 20 + (hasIcon ? iconSize + 3 : 0);
+        const int startPoint = textOffsetLeft + fontMetrics.size(Qt::AlignLeft | Qt::AlignVCenter, textToDraw).width() + (liquidGlass ? 14 : 20);
         painter->setRenderHint(QPainter::Antialiasing, false);
         QPolygon polygon;
         // for some reason the height (yPos) doesn't look centered, so we are adding 1 to the center height
         const int lineHeight = centerHeight + 1;
-        polygon << QPoint(startPoint, lineHeight) << QPoint(optRect.right() - 3, lineHeight);
+        polygon << QPoint(startPoint, lineHeight) << QPoint(optRect.right() - (liquidGlass ? 16 : 3), lineHeight);
         painter->drawPolyline(polygon);
     }
     // END: horizontal line

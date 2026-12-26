@@ -28,10 +28,18 @@ class PageDialog : public QDialog {
    signals:
     void applied();
 
+   protected:
+    void changeEvent(QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+
    private:
     void accept() override;
     void closeEvent(QCloseEvent* event) override;
     bool handleClose();
+#ifdef Q_OS_MACOS
+    void applyLiquidGlassChrome(bool enabled);
+#endif
 
    private:
     PageContainer* m_container;

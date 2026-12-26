@@ -17,8 +17,12 @@
 
 #include <QEvent>
 #include <QListView>
+#include <QPainter>
 #include <QScrollBar>
 #include <QStyledItemDelegate>
+
+#include "Application.h"
+#include "ui/themes/ThemeManager.h"
 
 class BasePage;
 const int pageIconSize = 24;
@@ -26,11 +30,59 @@ const int pageIconSize = 24;
 class PageViewDelegate : public QStyledItemDelegate {
    public:
     PageViewDelegate(QObject* parent) : QStyledItemDelegate(parent) {}
-    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
+    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
     {
         QSize size = QStyledItemDelegate::sizeHint(option, index);
-        size.setHeight(qMax(size.height(), 32));
+        if (APPLICATION->themeManager()->isLiquidGlassActive()) {
+            size.setHeight(qMax(size.height(), 34));
+        } else {
+            size.setHeight(qMax(size.height(), 32));
+        }
         return size;
+    }
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        if (!APPLICATION->themeManager()->isLiquidGlassActive()) {
+            QStyledItemDelegate::paint(painter, option, index);
+            return;
+        }
+
+        QStyleOptionViewItem opt = option;
+        initStyleOption(&opt, index);
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, true);
+
+        const QRectF pillRect = QRectF(opt.rect).adjusted(10, 2, -10, -2);
+        const bool selected = (opt.state & QStyle::State_Selected);
+        const bool hovered = (opt.state & QStyle::State_MouseOver);
+
+        if (selected) {
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(QColor(255, 255, 255, 36));
+            painter->drawRoundedRect(pillRect, 8.0, 8.0);
+        } else if (hovered) {
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(QColor(255, 255, 255, 16));
+            painter->drawRoundedRect(pillRect, 8.0, 8.0);
+        }
+
+        const int iconSize = 20;
+        const QRect iconRect(int(pillRect.left()) + 10, int(pillRect.center().y()) - iconSize / 2, iconSize, iconSize);
+        opt.icon.paint(painter, iconRect, Qt::AlignCenter);
+
+        QFont f = opt.font;
+        f.setPointSizeF(13.0);
+        f.setWeight(selected ? QFont::DemiBold : QFont::Normal);
+        painter->setFont(f);
+        painter->setPen(selected ? QColor(255, 255, 255) : QColor(225, 225, 230));
+
+        const QRect textRect(iconRect.right() + 9, int(pillRect.top()), int(pillRect.right()) - iconRect.right() - 16,
+                             int(pillRect.height()));
+        const QString elided = painter->fontMetrics().elidedText(opt.text, Qt::ElideRight, textRect.width());
+        painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, elided);
+
+        painter->restore();
     }
 };
 

@@ -93,6 +93,8 @@ class PageContainer : public QWidget, public BasePageContainer {
     void changeEvent(QEvent*) override;
 
     void hidePageList() { m_pageList->hide(); }
+    void applyLiquidGlassStyle(bool enabled, bool hideHeader = false, int topContentMargin = 10, int sidebarTopPadding = 42);
+    int sidebarWidth() const;
 
    private:
     void createUI();
@@ -118,5 +120,6 @@ class PageContainer : public QWidget, public BasePageContainer {
     QListView* m_pageList;
     QLabel* m_header;
     QGridLayout* m_layout;
+    QHBoxLayout* m_headerLayout = nullptr;
     bool m_saveOnPageChange = false;
 };

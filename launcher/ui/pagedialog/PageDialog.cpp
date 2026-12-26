@@ -24,6 +24,10 @@
 #include "settings/SettingsObject.h"
 
 #include "ui/widgets/PageContainer.h"
+#ifdef Q_OS_MACOS
+#include "ui/macos/MacLiquidGlass.h"
+#include "ui/themes/ThemeManager.h"
+#endif
 
 PageDialog::PageDialog(BasePageProvider* pageProvider, QString defaultId, QWidget* parent) : QDialog(parent)
 {
@@ -55,7 +59,61 @@ PageDialog::PageDialog(BasePageProvider* pageProvider, QString defaultId, QWidge
     connect(buttons->button(QDialogButtonBox::Help), &QPushButton::clicked, m_container, &PageContainer::help);
 
     restoreGeometry(QByteArray::fromBase64(APPLICATION->settings()->get("PagedGeometry").toString().toUtf8()));
+
+#ifdef Q_OS_MACOS
+    applyLiquidGlassChrome(APPLICATION->themeManager()->isLiquidGlassActive());
+#endif
 }
+
+void PageDialog::changeEvent(QEvent* event)
+{
+#ifdef Q_OS_MACOS
+    if (event->type() == QEvent::StyleChange && m_container) {
+        applyLiquidGlassChrome(APPLICATION->themeManager()->isLiquidGlassActive());
+    }
+#endif
+    QDialog::changeEvent(event);
+}
+
+void PageDialog::showEvent(QShowEvent* event)
+{
+    QDialog::showEvent(event);
+#ifdef Q_OS_MACOS
+    if (APPLICATION->themeManager()->isLiquidGlassActive()) {
+        applyLiquidGlassChrome(true);
+    }
+#endif
+}
+
+void PageDialog::resizeEvent(QResizeEvent* event)
+{
+    QDialog::resizeEvent(event);
+#ifdef Q_OS_MACOS
+    if (APPLICATION->themeManager()->isLiquidGlassActive() && m_container) {
+        MacLiquidGlass::updateSidebarWindowWidth(this, m_container->sidebarWidth());
+    }
+#endif
+}
+
+#ifdef Q_OS_MACOS
+void PageDialog::applyLiquidGlassChrome(bool enabled)
+{
+    if (!m_container) {
+        return;
+    }
+    if (enabled) {
+        m_container->applyLiquidGlassStyle(true, false, 10);
+        setAttribute(Qt::WA_TranslucentBackground, true);
+        m_container->setAttribute(Qt::WA_TranslucentBackground, true);
+        MacLiquidGlass::applySidebarWindowGlass(this, m_container->sidebarWidth(), true);
+    } else {
+        MacLiquidGlass::removeSidebarWindowGlass(this);
+        setAttribute(Qt::WA_TranslucentBackground, false);
+        m_container->setAttribute(Qt::WA_TranslucentBackground, false);
+        m_container->applyLiquidGlassStyle(false);
+    }
+}
+#endif
 
 void PageDialog::accept()
 {

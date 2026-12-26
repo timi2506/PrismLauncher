@@ -58,6 +58,9 @@ class ThemeManager {
 
     const LogColors& getLogColors() { return m_logColors; }
 
+    bool isLiquidGlassActive() const { return m_currentThemeId == QStringLiteral("liquid_glass"); }
+    QString currentThemeId() const { return m_currentThemeId; }
+
     void refresh();
 
    private:
@@ -69,6 +72,7 @@ class ThemeManager {
     std::map<QString, std::unique_ptr<CatPack>> m_catPacks;
     QPalette m_defaultPalette;
     QString m_defaultStyle;
+    QString m_currentThemeId;
     LogColors m_logColors;
 
     void initializeThemes();

@@ -135,6 +135,12 @@ inline bool operator<(const LocaleString& lhs, const LocaleString& rhs)
 
 void InstanceView::updateScrollbar()
 {
+    const bool liquidGlass = APPLICATION->themeManager()->isLiquidGlassActive();
+    m_itemWidth = liquidGlass ? 110 : 100;
+    m_leftMargin = liquidGlass ? 14 : 5;
+    m_rightMargin = liquidGlass ? 14 : 5;
+    m_bottomMargin = liquidGlass ? 96 : 5;
+
     int previousScroll = verticalScrollBar()->value();
     if (m_groups.isEmpty()) {
         verticalScrollBar()->setRange(0, 0);

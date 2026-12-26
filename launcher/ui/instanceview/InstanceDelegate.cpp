@@ -42,9 +42,12 @@
 #include <QtMath>
 
 #include <QIcon>
+#include <QPainterPath>
 #include <QTextEdit>
+#include "Application.h"
 #include "BaseInstance.h"
 #include "InstanceList.h"
+#include "ui/themes/ThemeManager.h"
 
 // Origin: Qt
 static void viewItemTextLayout(QTextLayout& textLayout, int lineWidth, qreal& height, qreal& widthUsed)
@@ -137,6 +140,8 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
     painter->save();
     painter->setClipRect(opt.rect);
 
+    const bool liquidGlass = APPLICATION->themeManager()->isLiquidGlassActive();
+
     opt.features |= QStyleOptionViewItem::WrapText;
     opt.text = index.data().toString();
     opt.textElideMode = Qt::ElideRight;
@@ -144,18 +149,20 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
 
     QStyle* style = opt.widget ? opt.widget->style() : QApplication::style();
 
-    const int iconSize = 48;
+    const int iconSize = liquidGlass ? 52 : 48;
     QRect iconbox = opt.rect;
     const int textMargin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, 0, opt.widget) + 1;
     QRect textRect = opt.rect;
     QRect textHighlightRect = textRect;
     // clip the decoration on top, remove width padding
-    textRect.adjust(textMargin, iconSize + textMargin + 5, -textMargin, 0);
+    textRect.adjust(textMargin, iconSize + textMargin + (liquidGlass ? 7 : 5), -textMargin, 0);
 
     textHighlightRect.adjust(0, iconSize + 5, 0, 0);
 
     // draw background
-    drawSelectionRect(painter, opt, textHighlightRect);
+    if (!liquidGlass) {
+        drawSelectionRect(painter, opt, textHighlightRect);
+    }
 
     // icon mode and state, also used for badges
     QIcon::Mode mode = QIcon::Normal;
@@ -168,7 +175,19 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
     // draw the icon
     {
         iconbox.setHeight(iconSize);
-        opt.icon.paint(painter, iconbox, Qt::AlignCenter, mode, state);
+        if (liquidGlass) {
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing, true);
+            painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
+            const QRect roundedIconRect(iconbox.center().x() - iconSize / 2, iconbox.top(), iconSize, iconSize);
+            QPainterPath iconClip;
+            iconClip.addRoundedRect(QRectF(roundedIconRect), 11.0, 11.0);
+            painter->setClipPath(iconClip, Qt::IntersectClip);
+            opt.icon.paint(painter, roundedIconRect, Qt::AlignCenter, mode, state);
+            painter->restore();
+        } else {
+            opt.icon.paint(painter, iconbox, Qt::AlignCenter, mode, state);
+        }
     }
     // set the text colors
     QPalette::ColorGroup cg = opt.state & QStyle::State_Enabled ? QPalette::Normal : QPalette::Disabled;
@@ -187,7 +206,14 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
     textOption.setAlignment(QStyle::visualAlignment(opt.direction, opt.displayAlignment));
     QTextLayout textLayout;
     textLayout.setTextOption(textOption);
-    textLayout.setFont(opt.font);
+    QFont labelFont = opt.font;
+    if (liquidGlass) {
+        labelFont.setPointSizeF(12.0);
+        if (opt.state & QStyle::State_Selected) {
+            labelFont.setWeight(QFont::DemiBold);
+        }
+    }
+    textLayout.setFont(labelFont);
     textLayout.setText(opt.text);
 
     qreal width, height;
@@ -196,6 +222,22 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
     const int lineCount = textLayout.lineCount();
 
     const QRect layoutRect = QStyle::alignedRect(opt.direction, opt.displayAlignment, QSize(textRect.width(), int(height)), textRect);
+
+    if (liquidGlass && (opt.state & QStyle::State_Selected)) {
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        const qreal pillW = qMin<qreal>(textRect.width(), width + 16.0);
+        const qreal pillH = height + 4.0;
+        const QRectF pillRect(layoutRect.center().x() - pillW * 0.5 + 0.5, layoutRect.top() - 2.0, pillW, pillH);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(QColor(146, 227, 88));
+        painter->drawRoundedRect(pillRect, 6.0, 6.0);
+        painter->restore();
+        painter->setPen(QColor(20, 24, 16));
+    } else if (liquidGlass) {
+        painter->setPen((opt.state & QStyle::State_Selected) ? QColor(20, 24, 16) : QColor(235, 235, 240));
+    }
+
     const QPointF position = layoutRect.topLeft();
     for (int i = 0; i < lineCount; ++i) {
         const QTextLine line = textLayout.lineAt(i);
@@ -215,6 +257,7 @@ QSize ListViewDelegate::sizeHint(const QStyleOptionViewItem& option, const QMode
 {
     QStyleOptionViewItem opt = option;
     initStyleOption(&opt, index);
+    const bool liquidGlass = APPLICATION->themeManager()->isLiquidGlassActive();
     opt.features |= QStyleOptionViewItem::WrapText;
     opt.text = index.data().toString();
     opt.textElideMode = Qt::ElideRight;
@@ -222,11 +265,11 @@ QSize ListViewDelegate::sizeHint(const QStyleOptionViewItem& option, const QMode
 
     QStyle* style = opt.widget ? opt.widget->style() : QApplication::style();
     const int textMargin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, &option, opt.widget) + 1;
-    int height = 48 + textMargin * 2 + 5;  // TODO: turn constants into variables
+    int height = (liquidGlass ? 52 : 48) + textMargin * 2 + (liquidGlass ? 9 : 5);  // TODO: turn constants into variables
     QSize szz = viewItemTextSize(&opt);
     height += szz.height();
     // FIXME: maybe the icon items could scale and keep proportions?
-    QSize sz(100, height);
+    QSize sz(liquidGlass ? 110 : 100, height);
     return sz;
 }
 

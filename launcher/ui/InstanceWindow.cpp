@@ -49,6 +49,10 @@
 #include "InstancePageProvider.h"
 
 #include "icons/IconList.h"
+#ifdef Q_OS_MACOS
+#include "ui/macos/MacLiquidGlass.h"
+#include "ui/themes/ThemeManager.h"
+#endif
 
 InstanceWindow::InstanceWindow(MinecraftInstance* instance, QWidget* parent) : QMainWindow(parent), m_instance(instance)
 {
@@ -75,7 +79,8 @@ InstanceWindow::InstanceWindow(MinecraftInstance* instance, QWidget* parent) : Q
 
     // Add custom buttons to the page container layout.
     {
-        auto horizontalLayout = new QHBoxLayout(this);
+        m_bottomButtonsWidget = new QWidget(this);
+        auto horizontalLayout = new QHBoxLayout(m_bottomButtonsWidget);
         horizontalLayout->setObjectName(QStringLiteral("horizontalLayout"));
         horizontalLayout->setContentsMargins(0, 0, 6, 6);
 
@@ -94,6 +99,23 @@ InstanceWindow::InstanceWindow(MinecraftInstance* instance, QWidget* parent) : Q
         m_launchButton->setMinimumWidth(80);  // HACK!!
         horizontalLayout->addWidget(m_launchButton);
         connect(m_launchButton, &QPushButton::clicked, this, [this] { APPLICATION->launch(m_instance); });
+
+#ifdef Q_OS_MACOS
+        m_glassLaunchButton = new QPushButton(this);
+        m_glassLaunchButton->setText(tr("Launch"));
+        m_glassLaunchButton->setToolTip(tr("Launch the instance"));
+        m_glassLaunchButton->setProperty("prismGlassProminent", true);
+        m_glassLaunchButton->setMinimumWidth(84);
+        horizontalLayout->addWidget(m_glassLaunchButton);
+        connect(m_glassLaunchButton, &QPushButton::clicked, this, [this] { APPLICATION->launch(m_instance); });
+
+        m_glassLaunchMenuButton = new QPushButton(this);
+        m_glassLaunchMenuButton->setToolTip(tr("Launch options"));
+        m_glassLaunchMenuButton->setFixedSize(32, 32);
+        m_glassLaunchMenuButton->setProperty("prismGlassCircle", true);
+        m_glassLaunchMenuButton->setProperty("prismGlassSymbol", QStringLiteral("ellipsis"));
+        horizontalLayout->addWidget(m_glassLaunchMenuButton);
+#endif
 
         m_restartButton = new QPushButton(this);
         m_restartButton->setText(tr("&Restart"));
@@ -117,7 +139,7 @@ InstanceWindow::InstanceWindow(MinecraftInstance* instance, QWidget* parent) : Q
         horizontalLayout->addWidget(m_closeButton);
         connect(m_closeButton, &QPushButton::clicked, this, &QMainWindow::close);
 
-        m_container->addButtons(horizontalLayout);
+        m_container->addButtons(m_bottomButtonsWidget);
 
         connect(m_instance, &BaseInstance::profilerChanged, this, &InstanceWindow::updateButtons);
         connect(APPLICATION, &Application::globalSettingsApplied, this, &InstanceWindow::updateButtons);
@@ -149,6 +171,13 @@ InstanceWindow::InstanceWindow(MinecraftInstance* instance, QWidget* parent) : Q
         static_cast<ManagedPackPage*>(m_container->getPage("managed_pack"))->setInstanceWindow(this);
     }
 
+#ifdef Q_OS_MACOS
+    connect(m_container, &PageContainer::selectedPageChanged, this, [this](BasePage*, BasePage*) {
+        syncLiquidGlassToolbar();
+    });
+    applyLiquidGlassChrome(APPLICATION->themeManager()->isLiquidGlassActive());
+#endif
+
     show();
 }
 
@@ -163,8 +192,16 @@ void InstanceWindow::on_instanceStatusChanged(BaseInstance::Status, BaseInstance
 void InstanceWindow::updateButtons()
 {
     const bool running = m_instance->isRunning();
-
+#ifdef Q_OS_MACOS
+    const bool liquidGlass = APPLICATION->themeManager()->isLiquidGlassActive();
+    m_launchButton->setVisible(!liquidGlass && !running);
+    m_glassLaunchButton->setVisible(liquidGlass && !running);
+    m_glassLaunchMenuButton->setVisible(liquidGlass && !running);
+    m_glassLaunchButton->setEnabled(m_instance->canLaunch());
+    m_glassLaunchMenuButton->setEnabled(m_instance->canLaunch());
+#else
     m_launchButton->setVisible(!running);
+#endif
     m_restartButton->setVisible(running);
 
     m_launchButton->setEnabled(m_instance->canLaunch());
@@ -178,6 +215,10 @@ void InstanceWindow::updateButtons()
         launchMenu = new QMenu(this);
     m_instance->populateLaunchMenu(launchMenu);
     m_launchButton->setMenu(launchMenu);
+#ifdef Q_OS_MACOS
+    m_glassLaunchMenuButton->setMenu(launchMenu);
+    syncLiquidGlassToolbar();
+#endif
 }
 
 void InstanceWindow::instanceLaunchTaskChanged(LaunchTask* proc)
@@ -216,8 +257,64 @@ bool InstanceWindow::event(QEvent* event)
     if (event->type() == QEvent::WindowDeactivate && !m_ignoreDeactivate) {
         m_container->selectedPage()->apply();
     }
+#ifdef Q_OS_MACOS
+    if (event->type() == QEvent::Show) {
+        if (APPLICATION->themeManager()->isLiquidGlassActive()) {
+            applyLiquidGlassChrome(true);
+        }
+    } else if (event->type() == QEvent::StyleChange && m_glassLaunchButton) {
+        applyLiquidGlassChrome(APPLICATION->themeManager()->isLiquidGlassActive());
+        updateButtons();
+    }
+#endif
     return QMainWindow::event(event);
 }
+
+#ifdef Q_OS_MACOS
+void InstanceWindow::applyLiquidGlassChrome(bool enabled)
+{
+    m_liquidGlassChrome = enabled;
+    if (enabled) {
+        if (m_bottomButtonsWidget) {
+            m_bottomButtonsWidget->hide();
+        }
+        m_container->applyLiquidGlassStyle(true, true, 4, 6);
+        setAttribute(Qt::WA_TranslucentBackground, true);
+        m_container->setAttribute(Qt::WA_TranslucentBackground, true);
+
+        MacLiquidGlass::applySidebarWindowGlass(this, m_container->sidebarWidth(), true);
+
+        MacLiquidGlass::ConsoleToolbarCallbacks cb;
+        cb.onHelp = [this] { m_container->help(); };
+        cb.onLaunch = [this] { APPLICATION->launch(m_instance); };
+        cb.onRestart = [this] { restartInstance(); };
+        cb.onKill = [this] { APPLICATION->kill(m_instance); };
+        cb.launchMenu = m_launchButton ? m_launchButton->menu() : nullptr;
+        MacLiquidGlass::configureConsoleWindowToolbar(this, cb);
+        syncLiquidGlassToolbar();
+    } else {
+        MacLiquidGlass::removeSidebarWindowGlass(this);
+        setAttribute(Qt::WA_TranslucentBackground, false);
+        m_container->setAttribute(Qt::WA_TranslucentBackground, false);
+        m_container->applyLiquidGlassStyle(false);
+        if (m_bottomButtonsWidget) {
+            m_bottomButtonsWidget->show();
+        }
+    }
+}
+
+void InstanceWindow::syncLiquidGlassToolbar()
+{
+    if (!m_liquidGlassChrome || !m_instance) {
+        return;
+    }
+    const bool running = m_instance->isRunning();
+    const QString pageName =
+        m_container && m_container->selectedPage() ? m_container->selectedPage()->displayName() : QString();
+    MacLiquidGlass::updateConsoleToolbarState(
+        this, m_instance->name(), pageName, running, m_instance->canLaunch(), running && !m_restartQueued);
+}
+#endif
 
 void InstanceWindow::closeEvent(QCloseEvent* event)
 {

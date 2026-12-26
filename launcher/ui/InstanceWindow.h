@@ -83,6 +83,10 @@ class InstanceWindow : public QMainWindow, public BasePageContainer {
 
    private:
     void updateButtons();
+#ifdef Q_OS_MACOS
+    void applyLiquidGlassChrome(bool enabled);
+    void syncLiquidGlassToolbar();
+#endif
 
    private:
     LaunchTask* m_proc;
@@ -91,8 +95,14 @@ class InstanceWindow : public QMainWindow, public BasePageContainer {
     bool m_ignoreDeactivate = false;
     bool m_restartQueued = false;
     PageContainer* m_container = nullptr;
+    QWidget* m_bottomButtonsWidget = nullptr;
     QPushButton* m_closeButton = nullptr;
     QToolButton* m_launchButton = nullptr;
+#ifdef Q_OS_MACOS
+    QPushButton* m_glassLaunchButton = nullptr;
+    QPushButton* m_glassLaunchMenuButton = nullptr;
+    bool m_liquidGlassChrome = false;
+#endif
     QPushButton* m_restartButton = nullptr;
     QPushButton* m_killButton = nullptr;
 };

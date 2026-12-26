@@ -1158,9 +1158,115 @@ SET(LAUNCHER_SOURCES
 )
 
 if (APPLE)
+    set(PRISM_SWIFT_SRC "${CMAKE_CURRENT_SOURCE_DIR}/ui/macos/PrismLiquidGlassSwift.swift")
+    set(PRISM_SWIFT_OBJ "${CMAKE_CURRENT_BINARY_DIR}/PrismLiquidGlassSwift.o")
+    set(PRISM_SWIFT_HDR "${CMAKE_CURRENT_BINARY_DIR}/PrismLiquidGlassSwift-Swift.h")
+
+    set(_dep_target "${CMAKE_OSX_DEPLOYMENT_TARGET}")
+    if(NOT _dep_target)
+        set(_dep_target "13.0")
+    endif()
+
+    set(_swift_archs ${CMAKE_OSX_ARCHITECTURES})
+    if(NOT _swift_archs)
+        if(CMAKE_HOST_SYSTEM_PROCESSOR)
+            set(_swift_archs "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+        else()
+            set(_swift_archs "arm64")
+        endif()
+    endif()
+
+    set(_swift_sdk_args "")
+    if(CMAKE_OSX_SYSROOT)
+        set(_swift_sdk_args -sdk "${CMAKE_OSX_SYSROOT}")
+    endif()
+    set(_swift_opt_flag "$<$<NOT:$<CONFIG:Debug>>:-O>")
+
+    list(LENGTH _swift_archs _num_archs)
+    if(_num_archs EQUAL 1)
+        list(GET _swift_archs 0 _arch)
+        add_custom_command(
+            OUTPUT "${PRISM_SWIFT_OBJ}" "${PRISM_SWIFT_HDR}"
+            COMMAND xcrun swiftc
+                -swift-version 5
+                -parse-as-library
+                -module-name PrismLiquidGlassSwift
+                -target "${_arch}-apple-macosx${_dep_target}"
+                ${_swift_opt_flag}
+                ${_swift_sdk_args}
+                -emit-object "${PRISM_SWIFT_SRC}"
+                -o "${PRISM_SWIFT_OBJ}"
+                -emit-objc-header
+                -emit-objc-header-path "${PRISM_SWIFT_HDR}"
+            DEPENDS "${PRISM_SWIFT_SRC}"
+            COMMENT "Compiling PrismLiquidGlassSwift.swift (${_arch})"
+            VERBATIM
+        )
+    else()
+        set(_swift_arch_objs "")
+        set(_swift_first TRUE)
+        foreach(_arch IN LISTS _swift_archs)
+            set(_arch_obj "${CMAKE_CURRENT_BINARY_DIR}/PrismLiquidGlassSwift_${_arch}.o")
+            list(APPEND _swift_arch_objs "${_arch_obj}")
+            if(_swift_first)
+                add_custom_command(
+                    OUTPUT "${_arch_obj}" "${PRISM_SWIFT_HDR}"
+                    COMMAND xcrun swiftc
+                        -swift-version 5
+                        -parse-as-library
+                        -module-name PrismLiquidGlassSwift
+                        -target "${_arch}-apple-macosx${_dep_target}"
+                        ${_swift_opt_flag}
+                        ${_swift_sdk_args}
+                        -emit-object "${PRISM_SWIFT_SRC}"
+                        -o "${_arch_obj}"
+                        -emit-objc-header
+                        -emit-objc-header-path "${PRISM_SWIFT_HDR}"
+                    DEPENDS "${PRISM_SWIFT_SRC}"
+                    COMMENT "Compiling PrismLiquidGlassSwift.swift (${_arch})"
+                    VERBATIM
+                )
+                set(_swift_first FALSE)
+            else()
+                add_custom_command(
+                    OUTPUT "${_arch_obj}"
+                    COMMAND xcrun swiftc
+                        -swift-version 5
+                        -parse-as-library
+                        -module-name PrismLiquidGlassSwift
+                        -target "${_arch}-apple-macosx${_dep_target}"
+                        ${_swift_opt_flag}
+                        ${_swift_sdk_args}
+                        -emit-object "${PRISM_SWIFT_SRC}"
+                        -o "${_arch_obj}"
+                    DEPENDS "${PRISM_SWIFT_SRC}"
+                    COMMENT "Compiling PrismLiquidGlassSwift.swift (${_arch})"
+                    VERBATIM
+                )
+            endif()
+        endforeach()
+        add_custom_command(
+            OUTPUT "${PRISM_SWIFT_OBJ}"
+            COMMAND lipo -create ${_swift_arch_objs} -output "${PRISM_SWIFT_OBJ}"
+            DEPENDS ${_swift_arch_objs}
+            COMMENT "Creating universal PrismLiquidGlassSwift.o"
+            VERBATIM
+        )
+    endif()
+
     set(LAUNCHER_SOURCES
         ${LAUNCHER_SOURCES}
         ui/themes/ThemeManager.mm
+        ui/themes/LiquidGlassTheme.h
+        ui/themes/LiquidGlassTheme.cpp
+        ui/macos/MacLiquidGlass.h
+        ui/macos/MacLiquidGlass.mm
+        ui/macos/MacLiquidGlassButtons.h
+        ui/macos/MacLiquidGlassButtons.cpp
+        ui/macos/LiquidGlassWidgets.h
+        ui/macos/LiquidGlassWidgets.cpp
+        "${PRISM_SWIFT_OBJ}"
+        "${PRISM_SWIFT_HDR}"
     )
 endif()
 
@@ -1332,6 +1438,9 @@ if(APPLE)
         "-framework Carbon"
         "-framework Foundation"
         "-framework ApplicationServices"
+        "-framework QuartzCore"
+        "-framework SwiftUI"
+        "-Wl,-rpath,/usr/lib/swift"
     )
     if(Launcher_ENABLE_UPDATER)
         target_link_libraries(Launcher_logic ${SPARKLE_FRAMEWORK})

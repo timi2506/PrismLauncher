@@ -59,6 +59,9 @@ class BaseProfilerFactory;
 class InstanceView;
 class KonamiCode;
 class InstanceTask;
+class LiquidGlassAccountWidget;
+class LiquidGlassInspectorPanel;
+class QMenu;
 
 namespace Ui {
 class MainWindow;
@@ -84,6 +87,10 @@ class MainWindow : public QMainWindow {
 
    protected:
     QMenu* createPopupMenu() override;
+#ifdef Q_OS_MACOS
+    void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+#endif
 
    private slots:
     void onCatToggled(bool);
@@ -243,6 +250,15 @@ class MainWindow : public QMainWindow {
 
     void handleInstanceRename(const QString& before, const QString& after);
 
+#ifdef Q_OS_MACOS
+    void setupLiquidGlassUi();
+    void applyLiquidGlassMode(bool enabled);
+    void syncLiquidGlassPills();
+    void syncLiquidGlassToolbarState();
+    void updateLiquidGlassAccount();
+    void updateLiquidGlassInspector();
+#endif
+
    private:
     Ui::MainWindow* ui;
     // these are managed by Qt's memory management model!
@@ -266,4 +282,13 @@ class MainWindow : public QMainWindow {
 
     // managed by the application object
     Task* m_versionLoadTask = nullptr;
+
+#ifdef Q_OS_MACOS
+    QWidget* m_glassLeftPane = nullptr;
+    QWidget* m_glassTopSpacer = nullptr;
+    LiquidGlassAccountWidget* m_glassAccountWidget = nullptr;
+    LiquidGlassInspectorPanel* m_glassInspector = nullptr;
+    QMenu* m_glassMoreMenu = nullptr;
+    bool m_liquidGlassEnabled = false;
+#endif
 };
