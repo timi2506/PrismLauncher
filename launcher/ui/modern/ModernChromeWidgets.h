@@ -25,8 +25,6 @@
 
 class QLabel;
 class QMenu;
-class QPushButton;
-class QToolButton;
 
 namespace WinXamlIslands {
 class MainCommandBarHost;
@@ -68,13 +66,10 @@ class ModernMainTopBar : public QWidget {
     void changeEvent(QEvent* event) override;
 
    private:
-    void refreshLinuxIcons();
-
     WinXamlIslands::MainCommandBarHost* m_xamlHost = nullptr;
     QPointer<QMenu> m_helpMenu;
     QPointer<QMenu> m_foldersMenu;
 
-    // Qt native / CommandBar controls (Linux native HeaderBar or Windows Qt fallback)
     QAbstractButton* m_addBtn = nullptr;
     QAbstractButton* m_foldersBtn = nullptr;
     QAbstractButton* m_settingsBtn = nullptr;
@@ -102,7 +97,6 @@ class ModernConsoleTopBar : public QWidget {
    protected:
     void paintEvent(QPaintEvent* event) override;
     void changeEvent(QEvent* event) override;
-    bool eventFilter(QObject* watched, QEvent* event) override;
 
    private:
     void refreshColors();
@@ -112,9 +106,7 @@ class ModernConsoleTopBar : public QWidget {
 
     QLabel* m_titleLabel = nullptr;
     QLabel* m_subtitleLabel = nullptr;
-    QWidget* m_launchContainer = nullptr;
     QAbstractButton* m_launchBtn = nullptr;
-    QToolButton* m_linuxLaunchBtn = nullptr;
     QAbstractButton* m_killBtn = nullptr;
     QAbstractButton* m_helpBtn = nullptr;
     bool m_isRunning = false;

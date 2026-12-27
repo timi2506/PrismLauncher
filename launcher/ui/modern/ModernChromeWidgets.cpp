@@ -22,15 +22,11 @@
 #include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
-#include <QIcon>
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
-#include <QPixmap>
-#include <QPushButton>
-#include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -89,6 +85,15 @@ enum class ChromeGlyph {
     Restart,
     KillHex,
 };
+
+QFont commandButtonFont(const QWidget* w, bool bold)
+{
+    QFont f = w ? w->font() : QFont();
+    const bool isLinux = (activeModernPlatformStyle() == ModernPlatformStyle::LinuxNative);
+    f.setPointSizeF(isLinux ? 10.0 : 9.5);
+    f.setWeight(bold ? QFont::DemiBold : QFont::Normal);
+    return f;
+}
 
 void drawChromeGlyph(QPainter& p, ChromeGlyph glyph, const QRectF& r, const QColor& color)
 {
@@ -219,17 +224,6 @@ void drawChromeGlyph(QPainter& p, ChromeGlyph glyph, const QRectF& r, const QCol
     p.restore();
 }
 
-QIcon makeTintedGlyphIcon(ChromeGlyph glyph, const QColor& color, int size = 18)
-{
-    QPixmap pm(size * 2, size * 2);
-    pm.setDevicePixelRatio(2.0);
-    pm.fill(Qt::transparent);
-    QPainter p(&pm);
-    drawChromeGlyph(p, glyph, QRectF(0, 0, size, size), color);
-    p.end();
-    return QIcon(pm);
-}
-
 class WinCommandBarButton : public QAbstractButton {
    public:
     enum class Variant {
@@ -247,6 +241,7 @@ class WinCommandBarButton : public QAbstractButton {
         setFocusPolicy(Qt::NoFocus);
         setMouseTracking(true);
         setFixedHeight(variant == Variant::Command ? 30 : 32);
+        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     }
 
     void setGlyph(ChromeGlyph glyph)
@@ -264,14 +259,16 @@ class WinCommandBarButton : public QAbstractButton {
 
     QSize sizeHint() const override
     {
-        const QFontMetrics fm(font());
+        const QFontMetrics fm(commandButtonFont(this, m_variant == Variant::Accent));
         const int textW = text().isEmpty() ? 0 : fm.horizontalAdvance(text());
-        int w = 10 + 18 + (textW > 0 ? 6 + textW : 0) + (m_dropdownMenu ? 16 : 0) + 10;
         if (text().isEmpty() && !m_dropdownMenu) {
-            w = 32;
+            return QSize(32, height());
         }
+        const int w = 10 + 18 + (textW > 0 ? 6 + textW : 0) + (m_dropdownMenu ? 16 : 0) + 14;
         return QSize(w, height());
     }
+
+    QSize minimumSizeHint() const override { return sizeHint(); }
 
    protected:
     void paintEvent(QPaintEvent*) override
@@ -279,13 +276,15 @@ class WinCommandBarButton : public QAbstractButton {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing, true);
 
-        const bool isWin11 = (activeModernPlatformStyle() == ModernPlatformStyle::Windows11);
+        const ModernPlatformStyle style = activeModernPlatformStyle();
+        const bool isWin11 = (style == ModernPlatformStyle::Windows11);
+        const bool isLinux = (style == ModernPlatformStyle::LinuxNative);
         const bool isDark = isModernDarkPalette(palette());
         const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-        const qreal radius = isWin11 ? 4.0 : 0.0;
+        const qreal radius = isLinux ? 8.0 : (isWin11 ? 4.0 : 0.0);
 
         if (!isEnabled()) {
-            p.setOpacity(0.42);
+            p.setOpacity(0.45);
         }
 
         const QColor fgDefault = palette().color(QPalette::WindowText);
@@ -297,7 +296,7 @@ class WinCommandBarButton : public QAbstractButton {
             } else if (m_hovered) {
                 base = base.lighter(isDark ? 108 : 112);
             }
-            if (isWin11) {
+            if (isWin11 || isLinux) {
                 QLinearGradient borderGrad(r.topLeft(), r.bottomLeft());
                 borderGrad.setColorAt(0.0, QColor(255, 255, 255, 70));
                 borderGrad.setColorAt(1.0, QColor(0, 0, 0, 65));
@@ -314,11 +313,11 @@ class WinCommandBarButton : public QAbstractButton {
         }
 
         if (m_variant == Variant::Secondary) {
-            QColor bg = isDark ? QColor(255, 255, 255, 15) : QColor(255, 255, 255, 210);
+            QColor bg = isDark ? QColor(255, 255, 255, isLinux ? 20 : 15) : QColor(255, 255, 255, 220);
             if (isDown()) {
                 bg = isDark ? QColor(255, 255, 255, 10) : QColor(0, 0, 0, 14);
             } else if (m_hovered) {
-                bg = isDark ? QColor(255, 255, 255, 24) : QColor(0, 0, 0, 8);
+                bg = isDark ? QColor(255, 255, 255, 28) : QColor(0, 0, 0, 8);
             }
             QColor border = isDark ? QColor(255, 255, 255, m_hovered ? 52 : 28) : QColor(0, 0, 0, m_hovered ? 65 : 34);
             p.setPen(QPen(border, 1.0));
@@ -328,7 +327,7 @@ class WinCommandBarButton : public QAbstractButton {
             return;
         }
 
-        // Variant::Command — transparent at rest, subtle Fluent or sharp Win10 Reveal plate on hover/checked
+        // Variant::Command — transparent at rest, subtle hover/checked plate
         const bool active = isCheckable() && isChecked();
         if (active || m_hovered || isDown()) {
             QColor bg;
@@ -340,7 +339,7 @@ class WinCommandBarButton : public QAbstractButton {
                 bg = isDark ? QColor(255, 255, 255, 20) : QColor(0, 0, 0, 12);
             }
             QColor border = Qt::transparent;
-            if (!isWin11 && m_hovered) {
+            if (style == ModernPlatformStyle::Windows10 && m_hovered) {
                 border = isDark ? QColor(255, 255, 255, 68) : QColor(0, 0, 0, 58);
             } else if (active) {
                 border = isDark ? QColor(146, 227, 88, 120) : QColor(63, 140, 24, 110);
@@ -401,12 +400,9 @@ class WinCommandBarButton : public QAbstractButton {
         x = iconRect.right() + 6.0;
 
         if (!text().isEmpty()) {
-            QFont f = font();
-            f.setPointSizeF(12.0);
-            f.setWeight(m_variant == Variant::Accent ? QFont::DemiBold : QFont::Normal);
-            p.setFont(f);
+            p.setFont(commandButtonFont(this, m_variant == Variant::Accent));
             p.setPen(fg);
-            const qreal rightPad = m_dropdownMenu ? 20.0 : 8.0;
+            const qreal rightPad = m_dropdownMenu ? 20.0 : 10.0;
             const QRectF textRect(x, r.top(), std::max(0.0, r.right() - rightPad - x), r.height());
             p.drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, text());
         }
@@ -434,6 +430,7 @@ class WinAccentSplitButton : public QAbstractButton {
         setFocusPolicy(Qt::NoFocus);
         setMouseTracking(true);
         setFixedHeight(32);
+        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     }
 
     void setRunning(bool running)
@@ -445,13 +442,14 @@ class WinAccentSplitButton : public QAbstractButton {
     }
 
     void setMenu(QMenu* menu) { m_menu = menu; }
-    void setMenuCallback(std::function<void()> cb) { m_menuCb = std::move(cb); }
 
     QSize sizeHint() const override
     {
-        const QFontMetrics fm(font());
-        return QSize(10 + 18 + 6 + fm.horizontalAdvance(text()) + 10 + 26, 32);
+        const QFontMetrics fm(commandButtonFont(this, true));
+        return QSize(10 + 18 + 6 + fm.horizontalAdvance(text()) + 14 + 26, 32);
     }
+
+    QSize minimumSizeHint() const override { return sizeHint(); }
 
    protected:
     void paintEvent(QPaintEvent*) override
@@ -459,13 +457,15 @@ class WinAccentSplitButton : public QAbstractButton {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing, true);
 
-        const bool isWin11 = (activeModernPlatformStyle() == ModernPlatformStyle::Windows11);
+        const ModernPlatformStyle style = activeModernPlatformStyle();
+        const bool isWin11 = (style == ModernPlatformStyle::Windows11);
+        const bool isLinux = (style == ModernPlatformStyle::LinuxNative);
         const bool isDark = isModernDarkPalette(palette());
         const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-        const qreal radius = isWin11 ? 4.0 : 0.0;
+        const qreal radius = isLinux ? 8.0 : (isWin11 ? 4.0 : 0.0);
 
         if (!isEnabled()) {
-            p.setOpacity(0.42);
+            p.setOpacity(0.45);
         }
 
         QColor base = isDark ? QColor(146, 227, 88) : QColor(63, 140, 24);
@@ -475,7 +475,7 @@ class WinAccentSplitButton : public QAbstractButton {
             base = base.lighter(isDark ? 108 : 112);
         }
 
-        if (isWin11) {
+        if (isWin11 || isLinux) {
             QLinearGradient borderGrad(r.topLeft(), r.bottomLeft());
             borderGrad.setColorAt(0.0, QColor(255, 255, 255, 70));
             borderGrad.setColorAt(1.0, QColor(0, 0, 0, 65));
@@ -496,10 +496,7 @@ class WinAccentSplitButton : public QAbstractButton {
         const QRectF iconRect(r.left() + 9.0, r.top() + (r.height() - 18.0) * 0.5, 18.0, 18.0);
         drawChromeGlyph(p, m_running ? ChromeGlyph::Restart : ChromeGlyph::Play, iconRect, fg);
 
-        QFont f = font();
-        f.setPointSizeF(12.0);
-        f.setWeight(QFont::DemiBold);
-        p.setFont(f);
+        p.setFont(commandButtonFont(this, true));
         p.setPen(fg);
         p.drawText(QRectF(iconRect.right() + 5.0, r.top(), divX - iconRect.right() - 8.0, r.height()),
                    Qt::AlignVCenter | Qt::AlignLeft, text());
@@ -518,8 +515,6 @@ class WinAccentSplitButton : public QAbstractButton {
         if (event->button() == Qt::RightButton || event->position().x() >= width() - 26.0) {
             if (m_menu) {
                 m_menu->popup(mapToGlobal(QPoint(0, height() + 2)));
-            } else if (m_menuCb) {
-                m_menuCb();
             }
             event->accept();
             return;
@@ -554,7 +549,6 @@ class WinAccentSplitButton : public QAbstractButton {
     bool m_running = false;
     bool m_hovered = false;
     QPointer<QMenu> m_menu;
-    std::function<void()> m_menuCb;
 };
 
 }  // namespace
@@ -571,7 +565,7 @@ ModernMainTopBar::ModernMainTopBar(QWidget* parent) : QWidget(parent)
     auto* layout = new QHBoxLayout(this);
 
 #ifdef Q_OS_WIN
-    if (isWindowsModernStyle()) {
+    if (isWindowsModernStyle() && qgetenv("PRISM_WIN_XAML_ISLANDS") == "1") {
         WinXamlIslands::MainCommandBarCallbacks cb;
         cb.onAddInstance = [this] { emit addInstanceClicked(); };
         cb.onSettings = [this] { emit settingsClicked(); };
@@ -599,77 +593,55 @@ ModernMainTopBar::ModernMainTopBar(QWidget* parent) : QWidget(parent)
 
     const ModernPlatformStyle style = activeModernPlatformStyle();
     if (style == ModernPlatformStyle::LinuxNative) {
-        layout->setContentsMargins(10, 6, 10, 6);
+        layout->setContentsMargins(12, 6, 12, 6);
         layout->setSpacing(6);
 
-        auto* addBtn = new QPushButton(tr("Add Instance"), this);
-        addBtn->setFixedHeight(32);
+        auto* addBtn = new WinCommandBarButton(ChromeGlyph::Add, tr("Add Instance"), WinCommandBarButton::Variant::Accent, this);
         addBtn->setToolTip(tr("Add Instance"));
         connect(addBtn, &QAbstractButton::clicked, this, &ModernMainTopBar::addInstanceClicked);
         m_addBtn = addBtn;
         layout->addWidget(addBtn);
 
-        auto* newsBtn = new QToolButton(this);
-        newsBtn->setAutoRaise(true);
-        newsBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        newsBtn->setText(tr("News"));
-        newsBtn->setFixedHeight(32);
+        auto* newsBtn = new WinCommandBarButton(ChromeGlyph::News, tr("News"), WinCommandBarButton::Variant::Command, this);
+        newsBtn->setToolTip(tr("News"));
         connect(newsBtn, &QAbstractButton::clicked, this, &ModernMainTopBar::newsClicked);
         m_newsBtn = newsBtn;
         layout->addWidget(newsBtn);
 
         layout->addStretch(1);
 
-        auto* foldersBtn = new QToolButton(this);
-        foldersBtn->setAutoRaise(true);
-        foldersBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        foldersBtn->setPopupMode(QToolButton::InstantPopup);
-        foldersBtn->setText(tr("Folders"));
-        foldersBtn->setFixedHeight(32);
+        auto* foldersBtn = new WinCommandBarButton(ChromeGlyph::Folder, tr("Folders"), WinCommandBarButton::Variant::Command, this);
+        foldersBtn->setToolTip(tr("Folders"));
         m_foldersBtn = foldersBtn;
         layout->addWidget(foldersBtn);
 
-        auto* settingsBtn = new QToolButton(this);
-        settingsBtn->setAutoRaise(true);
-        settingsBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        settingsBtn->setText(tr("Settings"));
-        settingsBtn->setFixedHeight(32);
+        auto* settingsBtn = new WinCommandBarButton(ChromeGlyph::Settings, tr("Settings"), WinCommandBarButton::Variant::Command, this);
+        settingsBtn->setToolTip(tr("Settings"));
         connect(settingsBtn, &QAbstractButton::clicked, this, &ModernMainTopBar::settingsClicked);
         m_settingsBtn = settingsBtn;
         layout->addWidget(settingsBtn);
 
-        auto* updateBtn = new QToolButton(this);
-        updateBtn->setAutoRaise(true);
-        updateBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        updateBtn->setText(tr("Update"));
-        updateBtn->setFixedHeight(32);
+        auto* updateBtn = new WinCommandBarButton(ChromeGlyph::Update, tr("Update"), WinCommandBarButton::Variant::Command, this);
+        updateBtn->setToolTip(tr("Check for updates"));
         connect(updateBtn, &QAbstractButton::clicked, this, &ModernMainTopBar::updateClicked);
         m_updateBtn = updateBtn;
         layout->addWidget(updateBtn);
 
-        auto* catBtn = new QToolButton(this);
-        catBtn->setAutoRaise(true);
+        auto* catBtn = new WinCommandBarButton(ChromeGlyph::Cat, QString(), WinCommandBarButton::Variant::Command, this);
         catBtn->setCheckable(true);
-        catBtn->setFixedSize(32, 32);
         catBtn->setToolTip(tr("Toggle cat"));
         connect(catBtn, &QAbstractButton::toggled, this, &ModernMainTopBar::catToggled);
         m_catBtn = catBtn;
         layout->addWidget(catBtn);
 
-        auto* helpBtn = new QToolButton(this);
-        helpBtn->setAutoRaise(true);
-        helpBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        helpBtn->setPopupMode(QToolButton::InstantPopup);
-        helpBtn->setText(tr("Help"));
-        helpBtn->setFixedHeight(32);
+        auto* helpBtn = new WinCommandBarButton(ChromeGlyph::Help, tr("Help"), WinCommandBarButton::Variant::Command, this);
+        helpBtn->setToolTip(tr("Help"));
         m_helpBtn = helpBtn;
         layout->addWidget(helpBtn);
-
-        refreshLinuxIcons();
         return;
     }
 
-    // Windows 11 / Windows 10 native CommandBar (Qt fallback on MinGW / macOS preview)
+    // Windows 11 / Windows 10 CommandBar
     layout->setContentsMargins(12, 6, 12, 6);
     layout->setSpacing(4);
 
@@ -727,12 +699,13 @@ ModernMainTopBar::ModernMainTopBar(QWidget* parent) : QWidget(parent)
 void ModernMainTopBar::paintEvent(QPaintEvent* event)
 {
     QWidget::paintEvent(event);
-    if (m_xamlHost) {
+    const ModernPlatformStyle style = activeModernPlatformStyle();
+    if (m_xamlHost || style == ModernPlatformStyle::Windows11) {
         return;
     }
     QPainter p(this);
     const bool isDark = isModernDarkPalette(palette());
-    const QColor div = (activeModernPlatformStyle() == ModernPlatformStyle::LinuxNative)
+    const QColor div = (style == ModernPlatformStyle::LinuxNative)
                            ? palette().color(QPalette::Mid)
                            : (isDark ? QColor(255, 255, 255, 20) : QColor(0, 0, 0, 22));
     p.fillRect(0, height() - 1, width(), 1, div);
@@ -747,32 +720,8 @@ void ModernMainTopBar::changeEvent(QEvent* event)
             m_xamlHost->syncSystemTheme();
         }
 #endif
-        refreshLinuxIcons();
         update();
     }
-}
-
-void ModernMainTopBar::refreshLinuxIcons()
-{
-    if (activeModernPlatformStyle() != ModernPlatformStyle::LinuxNative || m_xamlHost) {
-        return;
-    }
-    const QColor fg = palette().color(QPalette::WindowText);
-    const QColor btnFg = palette().color(QPalette::ButtonText);
-    if (m_addBtn)
-        m_addBtn->setIcon(makeTintedGlyphIcon(ChromeGlyph::Add, btnFg, 16));
-    if (m_newsBtn)
-        m_newsBtn->setIcon(makeTintedGlyphIcon(ChromeGlyph::News, fg, 16));
-    if (m_foldersBtn)
-        m_foldersBtn->setIcon(makeTintedGlyphIcon(ChromeGlyph::Folder, fg, 16));
-    if (m_settingsBtn)
-        m_settingsBtn->setIcon(makeTintedGlyphIcon(ChromeGlyph::Settings, fg, 16));
-    if (m_updateBtn)
-        m_updateBtn->setIcon(makeTintedGlyphIcon(ChromeGlyph::Update, fg, 16));
-    if (m_catBtn)
-        m_catBtn->setIcon(makeTintedGlyphIcon(ChromeGlyph::Cat, fg, 16));
-    if (m_helpBtn)
-        m_helpBtn->setIcon(makeTintedGlyphIcon(ChromeGlyph::Help, fg, 16));
 }
 
 void ModernMainTopBar::setHelpMenu(QMenu* menu)
@@ -781,9 +730,7 @@ void ModernMainTopBar::setHelpMenu(QMenu* menu)
     if (m_xamlHost) {
         return;
     }
-    if (auto* tb = qobject_cast<QToolButton*>(m_helpBtn)) {
-        tb->setMenu(menu);
-    } else if (auto* wb = dynamic_cast<WinCommandBarButton*>(m_helpBtn)) {
+    if (auto* wb = dynamic_cast<WinCommandBarButton*>(m_helpBtn)) {
         wb->setDropdownMenu(menu);
     }
 }
@@ -794,9 +741,7 @@ void ModernMainTopBar::setFoldersMenu(QMenu* menu)
     if (m_xamlHost) {
         return;
     }
-    if (auto* tb = qobject_cast<QToolButton*>(m_foldersBtn)) {
-        tb->setMenu(menu);
-    } else if (auto* wb = dynamic_cast<WinCommandBarButton*>(m_foldersBtn)) {
+    if (auto* wb = dynamic_cast<WinCommandBarButton*>(m_foldersBtn)) {
         wb->setDropdownMenu(menu);
     }
 }
@@ -859,7 +804,7 @@ ModernConsoleTopBar::ModernConsoleTopBar(QWidget* parent) : QWidget(parent)
     auto* layout = new QHBoxLayout(this);
 
 #ifdef Q_OS_WIN
-    if (isWindowsModernStyle()) {
+    if (isWindowsModernStyle() && qgetenv("PRISM_WIN_XAML_ISLANDS") == "1") {
         WinXamlIslands::ConsoleCommandBarCallbacks cb;
         cb.onLaunch = [this] { emit launchRequested(); };
         cb.onRestart = [this] { emit restartRequested(); };
@@ -888,76 +833,43 @@ ModernConsoleTopBar::ModernConsoleTopBar(QWidget* parent) : QWidget(parent)
 
     m_titleLabel = new QLabel(this);
     QFont tf = m_titleLabel->font();
-    tf.setPointSizeF(13.5);
+    tf.setPointSizeF(12.5);
     tf.setWeight(QFont::DemiBold);
     m_titleLabel->setFont(tf);
     titleCol->addWidget(m_titleLabel);
 
     m_subtitleLabel = new QLabel(this);
     QFont sf = m_subtitleLabel->font();
-    sf.setPointSizeF(10.5);
+    sf.setPointSizeF(9.5);
     m_subtitleLabel->setFont(sf);
     titleCol->addWidget(m_subtitleLabel);
 
     layout->addLayout(titleCol, 1);
 
-    if (activeModernPlatformStyle() == ModernPlatformStyle::LinuxNative) {
-        auto* launchBtn = new QToolButton(this);
-        launchBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        launchBtn->setPopupMode(QToolButton::MenuButtonPopup);
-        launchBtn->setText(tr("Launch"));
-        launchBtn->setFixedHeight(32);
-        launchBtn->installEventFilter(this);
-        connect(launchBtn, &QToolButton::clicked, this, [this] {
-            if (m_isRunning) {
-                emit restartRequested();
-            } else {
-                emit launchRequested();
-            }
-        });
-        m_linuxLaunchBtn = launchBtn;
-        layout->addWidget(launchBtn);
+    auto* launchBtn = new WinAccentSplitButton(this);
+    launchBtn->setRunning(false);
+    launchBtn->setToolTip(tr("Launch (Right-click for options)"));
+    connect(launchBtn, &QAbstractButton::clicked, this, [this] {
+        if (m_isRunning) {
+            emit restartRequested();
+        } else {
+            emit launchRequested();
+        }
+    });
+    m_launchBtn = launchBtn;
+    layout->addWidget(launchBtn);
 
-        auto* killBtn = new QPushButton(tr("Kill"), this);
-        killBtn->setFixedHeight(32);
-        killBtn->setToolTip(tr("Kill the running instance"));
-        connect(killBtn, &QAbstractButton::clicked, this, &ModernConsoleTopBar::killRequested);
-        m_killBtn = killBtn;
-        layout->addWidget(killBtn);
+    auto* killBtn = new WinCommandBarButton(ChromeGlyph::KillHex, tr("Kill"), WinCommandBarButton::Variant::Secondary, this);
+    killBtn->setToolTip(tr("Kill the running instance"));
+    connect(killBtn, &QAbstractButton::clicked, this, &ModernConsoleTopBar::killRequested);
+    m_killBtn = killBtn;
+    layout->addWidget(killBtn);
 
-        auto* helpBtn = new QToolButton(this);
-        helpBtn->setAutoRaise(true);
-        helpBtn->setFixedSize(32, 32);
-        helpBtn->setToolTip(tr("Help"));
-        connect(helpBtn, &QAbstractButton::clicked, this, &ModernConsoleTopBar::helpRequested);
-        m_helpBtn = helpBtn;
-        layout->addWidget(helpBtn);
-    } else {
-        auto* launchBtn = new WinAccentSplitButton(this);
-        launchBtn->setRunning(false);
-        launchBtn->setToolTip(tr("Launch (Right-click for options)"));
-        connect(launchBtn, &QAbstractButton::clicked, this, [this] {
-            if (m_isRunning) {
-                emit restartRequested();
-            } else {
-                emit launchRequested();
-            }
-        });
-        m_launchBtn = launchBtn;
-        layout->addWidget(launchBtn);
-
-        auto* killBtn = new WinCommandBarButton(ChromeGlyph::KillHex, tr("Kill"), WinCommandBarButton::Variant::Secondary, this);
-        killBtn->setToolTip(tr("Kill the running instance"));
-        connect(killBtn, &QAbstractButton::clicked, this, &ModernConsoleTopBar::killRequested);
-        m_killBtn = killBtn;
-        layout->addWidget(killBtn);
-
-        auto* helpBtn = new WinCommandBarButton(ChromeGlyph::Help, QString(), WinCommandBarButton::Variant::Command, this);
-        helpBtn->setToolTip(tr("Help"));
-        connect(helpBtn, &QAbstractButton::clicked, this, &ModernConsoleTopBar::helpRequested);
-        m_helpBtn = helpBtn;
-        layout->addWidget(helpBtn);
-    }
+    auto* helpBtn = new WinCommandBarButton(ChromeGlyph::Help, QString(), WinCommandBarButton::Variant::Command, this);
+    helpBtn->setToolTip(tr("Help"));
+    connect(helpBtn, &QAbstractButton::clicked, this, &ModernConsoleTopBar::helpRequested);
+    m_helpBtn = helpBtn;
+    layout->addWidget(helpBtn);
 
     refreshColors();
 }
@@ -965,12 +877,13 @@ ModernConsoleTopBar::ModernConsoleTopBar(QWidget* parent) : QWidget(parent)
 void ModernConsoleTopBar::paintEvent(QPaintEvent* event)
 {
     QWidget::paintEvent(event);
-    if (m_xamlHost) {
+    const ModernPlatformStyle style = activeModernPlatformStyle();
+    if (m_xamlHost || style == ModernPlatformStyle::Windows11) {
         return;
     }
     QPainter p(this);
     const bool isDark = isModernDarkPalette(palette());
-    const QColor div = (activeModernPlatformStyle() == ModernPlatformStyle::LinuxNative)
+    const QColor div = (style == ModernPlatformStyle::LinuxNative)
                            ? palette().color(QPalette::Mid)
                            : (isDark ? QColor(255, 255, 255, 20) : QColor(0, 0, 0, 22));
     p.fillRect(0, height() - 1, width(), 1, div);
@@ -990,18 +903,6 @@ void ModernConsoleTopBar::changeEvent(QEvent* event)
     }
 }
 
-bool ModernConsoleTopBar::eventFilter(QObject* watched, QEvent* event)
-{
-    if (watched == m_linuxLaunchBtn && event->type() == QEvent::MouseButtonPress) {
-        auto* me = static_cast<QMouseEvent*>(event);
-        if (me->button() == Qt::RightButton && m_launchMenu && m_linuxLaunchBtn->isEnabled()) {
-            m_launchMenu->popup(m_linuxLaunchBtn->mapToGlobal(QPoint(0, m_linuxLaunchBtn->height() + 2)));
-            return true;
-        }
-    }
-    return QWidget::eventFilter(watched, event);
-}
-
 void ModernConsoleTopBar::refreshColors()
 {
     if (m_xamlHost) {
@@ -1017,18 +918,6 @@ void ModernConsoleTopBar::refreshColors()
     if (m_subtitleLabel) {
         m_subtitleLabel->setStyleSheet(QStringLiteral("color: %1; background: transparent;").arg(sub.name(QColor::HexArgb)));
     }
-    if (activeModernPlatformStyle() == ModernPlatformStyle::LinuxNative) {
-        const QColor btnFg = palette().color(QPalette::ButtonText);
-        if (m_linuxLaunchBtn) {
-            m_linuxLaunchBtn->setIcon(makeTintedGlyphIcon(m_isRunning ? ChromeGlyph::Restart : ChromeGlyph::Play, btnFg, 16));
-        }
-        if (m_killBtn) {
-            m_killBtn->setIcon(makeTintedGlyphIcon(ChromeGlyph::KillHex, btnFg, 16));
-        }
-        if (m_helpBtn) {
-            m_helpBtn->setIcon(makeTintedGlyphIcon(ChromeGlyph::Help, fg, 16));
-        }
-    }
 }
 
 void ModernConsoleTopBar::setLaunchMenu(QMenu* menu)
@@ -1036,9 +925,6 @@ void ModernConsoleTopBar::setLaunchMenu(QMenu* menu)
     m_launchMenu = menu;
     if (m_xamlHost) {
         return;
-    }
-    if (m_linuxLaunchBtn) {
-        m_linuxLaunchBtn->setMenu(menu);
     }
     if (auto* sb = dynamic_cast<WinAccentSplitButton*>(m_launchBtn)) {
         sb->setMenu(menu);
@@ -1060,12 +946,6 @@ void ModernConsoleTopBar::updateState(const QString& instanceName, const QString
     if (m_subtitleLabel) {
         m_subtitleLabel->setText(pageName);
         m_subtitleLabel->setVisible(!pageName.isEmpty());
-    }
-    if (m_linuxLaunchBtn) {
-        m_linuxLaunchBtn->setText(running ? tr("Restart") : tr("Launch"));
-        m_linuxLaunchBtn->setEnabled(running ? canRestart : canLaunch);
-        m_linuxLaunchBtn->setToolTip(running ? tr("Restart the running instance") : tr("Launch (Right-click for options)"));
-        refreshColors();
     }
     if (auto* sb = dynamic_cast<WinAccentSplitButton*>(m_launchBtn)) {
         sb->setRunning(running);

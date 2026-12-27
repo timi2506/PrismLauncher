@@ -174,8 +174,8 @@ InstanceWindow::InstanceWindow(MinecraftInstance* instance, QWidget* parent) : Q
         static_cast<ManagedPackPage*>(m_container->getPage("managed_pack"))->setInstanceWindow(this);
     }
 
-    connect(m_container, &PageContainer::selectedPageChanged, this, [this](BasePage*, BasePage*) {
-        syncLiquidGlassToolbar();
+    connect(m_container, &PageContainer::selectedPageChanged, this, [this](BasePage*, BasePage* current) {
+        syncLiquidGlassToolbar(current);
     });
     applyLiquidGlassChrome(APPLICATION->themeManager()->isLiquidGlassActive());
 
@@ -286,15 +286,19 @@ void InstanceWindow::paintEvent(QPaintEvent* event)
     const bool isDark = isModernDarkPalette(palette());
 
     if (style == ModernPlatformStyle::Windows11) {
-        const QColor chromeBg = mica ? (isDark ? QColor(24, 24, 28, 175) : QColor(243, 243, 243, 185))
-                                     : (isDark ? QColor(32, 32, 32) : QColor(243, 243, 243));
-        p.fillRect(rect(), chromeBg);
+        if (mica) {
+            p.setCompositionMode(QPainter::CompositionMode_Source);
+            p.fillRect(rect(), Qt::transparent);
+            p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+        } else {
+            p.fillRect(rect(), isDark ? QColor(32, 32, 32) : QColor(243, 243, 243));
+        }
 
         const int topH = (m_modernConsoleBar && m_modernConsoleBar->isVisible()) ? m_modernConsoleBar->height() : 0;
         const QRectF cardRect(sideW + 4.0, topH + 4.0, std::max(0, width() - sideW - 12), std::max(0, height() - topH - 12));
         if (cardRect.width() > 20 && cardRect.height() > 20) {
-            const QColor cardBg = isDark ? QColor(39, 39, 42, mica ? 225 : 255) : QColor(255, 255, 255, mica ? 235 : 255);
-            const QColor cardBorder = isDark ? QColor(255, 255, 255, 18) : QColor(0, 0, 0, 18);
+            const QColor cardBg = isDark ? QColor(44, 44, 48, mica ? 175 : 255) : QColor(255, 255, 255, mica ? 205 : 255);
+            const QColor cardBorder = isDark ? QColor(255, 255, 255, 18) : QColor(0, 0, 0, 16);
             p.setPen(QPen(cardBorder, 1.0));
             p.setBrush(cardBg);
             p.drawRoundedRect(cardRect, 8.0, 8.0);
@@ -390,14 +394,14 @@ void InstanceWindow::applyLiquidGlassChrome(bool enabled)
     update();
 }
 
-void InstanceWindow::syncLiquidGlassToolbar()
+void InstanceWindow::syncLiquidGlassToolbar(BasePage* pageOverride)
 {
     if (!m_liquidGlassChrome || !m_instance) {
         return;
     }
     const bool running = m_instance->isRunning();
-    const QString pageName =
-        m_container && m_container->selectedPage() ? m_container->selectedPage()->displayName() : QString();
+    BasePage* activePage = pageOverride ? pageOverride : (m_container ? m_container->selectedPage() : nullptr);
+    const QString pageName = activePage ? activePage->displayName() : QString();
     if (m_modernConsoleBar && activeModernPlatformStyle() != ModernPlatformStyle::MacOS) {
         m_modernConsoleBar->setLaunchMenu(m_launchButton ? m_launchButton->menu() : nullptr);
         m_modernConsoleBar->updateState(m_instance->name(), pageName, running, m_instance->canLaunch(), running && !m_restartQueued);

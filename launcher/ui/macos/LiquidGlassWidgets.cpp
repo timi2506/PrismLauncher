@@ -61,6 +61,70 @@ void drawHexagon(QPainter& p, const QPointF& c, qreal r)
     p.drawPath(path);
 }
 
+void drawPlatformControlSurface(QPainter& p,
+                                const QRectF& rect,
+                                ModernPlatformStyle style,
+                                const QPalette& pal,
+                                bool hovered,
+                                bool down,
+                                bool enabled)
+{
+    const bool isDark = isModernDarkPalette(pal);
+    const QRectF r = rect.adjusted(0.5, 0.5, -0.5, -0.5);
+    const qreal radius = (style == ModernPlatformStyle::Windows10) ? 0.0 : ((style == ModernPlatformStyle::Windows11) ? 4.0 : 8.0);
+
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, true);
+    if (!enabled) {
+        p.setOpacity(0.50);
+    }
+
+    QColor bg;
+    if (style == ModernPlatformStyle::Windows11) {
+        if (down) {
+            bg = isDark ? QColor(255, 255, 255, 10) : QColor(0, 0, 0, 12);
+        } else if (hovered && enabled) {
+            bg = isDark ? QColor(255, 255, 255, 24) : QColor(255, 255, 255, 235);
+        } else {
+            bg = isDark ? QColor(255, 255, 255, 15) : QColor(255, 255, 255, 200);
+        }
+        QLinearGradient borderGrad(r.topLeft(), r.bottomLeft());
+        if (isDark) {
+            borderGrad.setColorAt(0.0, QColor(255, 255, 255, hovered ? 48 : 28));
+            borderGrad.setColorAt(1.0, QColor(255, 255, 255, hovered ? 24 : 14));
+        } else {
+            borderGrad.setColorAt(0.0, QColor(0, 0, 0, hovered ? 36 : 18));
+            borderGrad.setColorAt(1.0, QColor(0, 0, 0, hovered ? 60 : 42));
+        }
+        p.setPen(QPen(borderGrad, 1.0));
+        p.setBrush(bg);
+        p.drawRoundedRect(r, radius, radius);
+    } else if (style == ModernPlatformStyle::Windows10) {
+        if (down) {
+            bg = isDark ? QColor(255, 255, 255, 12) : QColor(0, 0, 0, 18);
+        } else if (hovered && enabled) {
+            bg = isDark ? QColor(255, 255, 255, 26) : QColor(0, 0, 0, 10);
+        } else {
+            bg = isDark ? QColor(255, 255, 255, 16) : QColor(255, 255, 255, 220);
+        }
+        p.setPen(QPen(isDark ? QColor(255, 255, 255, hovered ? 75 : 34) : QColor(0, 0, 0, hovered ? 75 : 38), 1.0));
+        p.setBrush(bg);
+        p.drawRect(r);
+    } else {
+        if (down) {
+            bg = isDark ? QColor(255, 255, 255, 36) : QColor(0, 0, 0, 26);
+        } else if (hovered && enabled) {
+            bg = isDark ? QColor(255, 255, 255, 28) : QColor(0, 0, 0, 20);
+        } else {
+            bg = isDark ? QColor(255, 255, 255, 18) : QColor(0, 0, 0, 12);
+        }
+        p.setPen(QPen(isDark ? QColor(255, 255, 255, 22) : QColor(0, 0, 0, 24), 1.0));
+        p.setBrush(bg);
+        p.drawRoundedRect(r, radius, radius);
+    }
+    p.restore();
+}
+
 void drawGlyph(QPainter& p, LiquidGlassGlyph glyph, const QRectF& r, const QColor& color)
 {
     p.save();
@@ -460,14 +524,16 @@ void LiquidGlassIconButton::paintEvent(QPaintEvent*)
             }
         }
         if (!isEnabled()) {
-            iconCol.setAlpha(85);
-            textCol.setAlpha(95);
+            iconCol.setAlpha(style == ModernPlatformStyle::MacOS ? 85 : 125);
+            textCol.setAlpha(style == ModernPlatformStyle::MacOS ? 95 : 130);
+        } else if (style != ModernPlatformStyle::MacOS) {
+            textCol.setAlpha(215);
         }
         const QRectF iconRect(r.left(), r.top() + 2.0, r.width(), 28.0);
         drawGlyph(p, m_glyph, iconRect, iconCol);
 
         QFont f = font();
-        f.setPointSizeF(10.5);
+        f.setPointSizeF(style == ModernPlatformStyle::MacOS ? 10.5 : 9.0);
         p.setFont(f);
         p.setPen(textCol);
         const QRectF textRect(r.left(), r.top() + 29.0, r.width(), r.height() - 30.0);
@@ -476,29 +542,12 @@ void LiquidGlassIconButton::paintEvent(QPaintEvent*)
     }
 
     if (activeModernPlatformStyle() != ModernPlatformStyle::MacOS) {
-        QStyleOptionButton opt;
-        opt.initFrom(this);
-        opt.rect = rect();
-        opt.state = QStyle::State_None;
-        if (isEnabled()) {
-            opt.state |= QStyle::State_Enabled;
-        }
-        if (m_hovered && isEnabled()) {
-            opt.state |= QStyle::State_MouseOver;
-        }
-        if (isDown()) {
-            opt.state |= QStyle::State_Sunken;
-        } else {
-            opt.state |= QStyle::State_Raised;
-        }
-        if (isCheckable() && isChecked()) {
-            opt.state |= QStyle::State_On;
-        }
-        style()->drawPrimitive(QStyle::PE_PanelButtonCommand, &opt, &p, this);
+        const ModernPlatformStyle style = activeModernPlatformStyle();
+        drawPlatformControlSurface(p, r, style, palette(), m_hovered, isDown(), isEnabled());
 
-        QColor iconCol = palette().color(QPalette::ButtonText);
+        QColor iconCol = palette().color(QPalette::WindowText);
         if (!isEnabled()) {
-            iconCol.setAlpha(95);
+            iconCol.setAlpha(110);
         }
         drawGlyph(p, m_glyph, r, iconCol);
         return;
@@ -755,22 +804,11 @@ void LiquidGlassAccountWidget::paintEvent(QPaintEvent*)
     const ModernPlatformStyle style = activeModernPlatformStyle();
     if (style != ModernPlatformStyle::MacOS) {
         const QRect pill = pillRectLocal();
-        QStyleOptionButton opt;
-        opt.initFrom(this);
-        opt.rect = pill;
-        opt.state = QStyle::State_None;
-        if (isEnabled()) {
-            opt.state |= QStyle::State_Enabled;
-        }
-        if (m_hovered) {
-            opt.state |= QStyle::State_MouseOver;
-        }
-        opt.state |= QStyle::State_Raised;
-        this->style()->drawPrimitive(QStyle::PE_PanelButtonCommand, &opt, &p, this);
+        drawPlatformControlSurface(p, QRectF(pill), style, palette(), m_hovered, false, isEnabled());
 
-        const QColor fg = palette().color(QPalette::ButtonText);
+        const QColor fg = palette().color(QPalette::WindowText);
         QFont f = font();
-        f.setPointSizeF(11.5);
+        f.setPointSizeF(10.0);
         f.setWeight(QFont::Medium);
         p.setFont(f);
         p.setPen(fg);
@@ -1091,7 +1129,8 @@ LiquidGlassInspectorPanel::LiquidGlassInspectorPanel(QWidget* parent) : QWidget(
         auto* btn = new LiquidGlassIconButton(g, LiquidGlassIconButton::ButtonStyle::GridAction, this);
         btn->setText(label);
         btn->setGlyphColor(glyphCol);
-        btn->setFixedSize(66, 58);
+        const bool isMac = (activeModernPlatformStyle() == ModernPlatformStyle::MacOS);
+        btn->setFixedSize(isMac ? 66 : 72, isMac ? 58 : 64);
         return btn;
     };
 

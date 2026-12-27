@@ -35,6 +35,9 @@
 
 #include "InstanceView.h"
 
+#include "Application.h"
+#include "ui/themes/ThemeManager.h"
+
 #include <QAccessible>
 #include <QApplication>
 #include <QCache>
@@ -466,8 +469,35 @@ void InstanceView::paintEvent([[maybe_unused]] QPaintEvent* event)
         painter.save();
         QString emptyString = tr("Welcome!") + "\n" + tr("Click \"Add Instance\" to get started.");
 
-        // calculate the rect for the overlay
         painter.setRenderHint(QPainter::Antialiasing, true);
+        if (APPLICATION && APPLICATION->themeManager() && APPLICATION->themeManager()->isLiquidGlassActive()) {
+            const QRect bounds = viewport()->rect();
+            const QColor fg = palette().color(QPalette::WindowText);
+            QColor titleCol = fg;
+            titleCol.setAlpha(210);
+            QColor subCol = fg;
+            subCol.setAlpha(140);
+
+            QFont titleFont = font();
+            titleFont.setPointSizeF(18.0);
+            titleFont.setWeight(QFont::DemiBold);
+            QFont subFont = font();
+            subFont.setPointSizeF(11.5);
+
+            const int cy = bounds.center().y();
+            painter.setFont(titleFont);
+            painter.setPen(titleCol);
+            painter.drawText(QRect(bounds.left() + 24, cy - 34, bounds.width() - 48, 30), Qt::AlignCenter, tr("Welcome!"));
+
+            painter.setFont(subFont);
+            painter.setPen(subCol);
+            painter.drawText(QRect(bounds.left() + 24, cy + 2, bounds.width() - 48, 24), Qt::AlignCenter,
+                             tr("Click \"Add Instance\" to get started."));
+            painter.restore();
+            return;
+        }
+
+        // calculate the rect for the overlay
         QFont font("sans", 20);
         font.setBold(true);
 

@@ -48,6 +48,7 @@
 #include "QObjectPtr.h"
 
 class QPushButton;
+class BasePage;
 class PageContainer;
 class ModernConsoleTopBar;
 class InstanceWindow : public QMainWindow, public BasePageContainer {
@@ -86,7 +87,7 @@ class InstanceWindow : public QMainWindow, public BasePageContainer {
    private:
     void updateButtons();
     void applyLiquidGlassChrome(bool enabled);
-    void syncLiquidGlassToolbar();
+    void syncLiquidGlassToolbar(BasePage* pageOverride = nullptr);
 
    private:
     LaunchTask* m_proc;

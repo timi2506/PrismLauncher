@@ -2166,8 +2166,9 @@ void MainWindow::syncLiquidGlassPills()
         return;
     }
 
-    const int accountX = 16;
-    const int accountY = std::max(56, m_glassLeftPane->height() - m_glassAccountWidget->height() - 14);
+    const bool isWin11 = (activeModernPlatformStyle() == ModernPlatformStyle::Windows11);
+    const int accountX = isWin11 ? 20 : 16;
+    const int accountY = std::max(58, m_glassLeftPane->height() - m_glassAccountWidget->height() - (isWin11 ? 18 : 14));
     m_glassAccountWidget->move(accountX, accountY);
     m_glassAccountWidget->raise();
 
@@ -2280,15 +2281,19 @@ void MainWindow::paintEvent(QPaintEvent* event)
     const bool isDark = isModernDarkPalette(palette());
 
     if (style == ModernPlatformStyle::Windows11) {
-        const QColor chromeBg = mica ? (isDark ? QColor(24, 24, 27, 175) : QColor(243, 243, 243, 185))
-                                     : (isDark ? QColor(32, 32, 32) : QColor(243, 243, 243));
-        p.fillRect(rect(), chromeBg);
+        if (mica) {
+            p.setCompositionMode(QPainter::CompositionMode_Source);
+            p.fillRect(rect(), Qt::transparent);
+            p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+        } else {
+            p.fillRect(rect(), isDark ? QColor(32, 32, 32) : QColor(243, 243, 243));
+        }
 
         // Elevated WinUI 3 Layer Card around the instance grid
         const QRectF cardRect(8.0, topH + 4.0, std::max(0, leftW - 14), std::max(0, height() - topH - 12));
         if (cardRect.width() > 20 && cardRect.height() > 20) {
-            const QColor cardBg = isDark ? QColor(39, 39, 42, mica ? 225 : 255) : QColor(255, 255, 255, mica ? 235 : 255);
-            const QColor cardBorder = isDark ? QColor(255, 255, 255, 18) : QColor(0, 0, 0, 18);
+            const QColor cardBg = isDark ? QColor(44, 44, 48, mica ? 175 : 255) : QColor(255, 255, 255, mica ? 205 : 255);
+            const QColor cardBorder = isDark ? QColor(255, 255, 255, 18) : QColor(0, 0, 0, 16);
             p.setPen(QPen(cardBorder, 1.0));
             p.setBrush(cardBg);
             p.drawRoundedRect(cardRect, 8.0, 8.0);
