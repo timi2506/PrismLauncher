@@ -26,7 +26,6 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
-#include <dwmapi.h>
 #include <windows.h>
 
 namespace {
@@ -162,7 +161,7 @@ bool applyWindowMica(QWidget* window, bool tabbedAlt)
         int cornerPref = kDwmWcpRound;
         setAttr(hwnd, kDwmwaWindowCornerPreference, &cornerPref, sizeof(cornerPref));
 
-        COLORREF borderColor = dark ? 0x003C3838 : 0x00D8D8D8;  // subtle elevation border (0x00BBGGRR)
+        DWORD borderColor = dark ? 0x003C3838 : 0x00D8D8D8;  // subtle elevation border (0x00BBGGRR)
         setAttr(hwnd, kDwmwaBorderColor, &borderColor, sizeof(borderColor));
 
         if (extendFrame) {

@@ -408,7 +408,7 @@ class MainCommandBarHostImpl final : public XamlIslandWidgetBase<WinXamlIslands:
         try {
             m_updatingCat = true;
             m_catBtn.Visibility(visible ? WUX::Visibility::Visible : WUX::Visibility::Collapsed);
-            m_catBtn.IsChecked(winrt::box_value(checked));
+            m_catBtn.IsChecked(checked);
             m_updatingCat = false;
         } catch (...) {
             m_updatingCat = false;

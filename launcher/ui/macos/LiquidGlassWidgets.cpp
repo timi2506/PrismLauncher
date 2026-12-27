@@ -34,7 +34,9 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWindow>
+#include <algorithm>
 #include <cmath>
+#include <numbers>
 
 #include "BaseInstance.h"
 #include "MMCTime.h"
@@ -47,7 +49,7 @@ void drawHexagon(QPainter& p, const QPointF& c, qreal r)
 {
     QPainterPath path;
     for (int i = 0; i < 6; ++i) {
-        const qreal angle = (M_PI / 3.0) * i - M_PI / 2.0;
+        const qreal angle = (std::numbers::pi / 3.0) * i - std::numbers::pi / 2.0;
         const QPointF pt(c.x() + r * std::cos(angle), c.y() + r * std::sin(angle));
         if (i == 0) {
             path.moveTo(pt);
@@ -884,7 +886,7 @@ class HexagonLaunchButton : public QAbstractButton {
 
         QPointF pts[6];
         for (int i = 0; i < 6; ++i) {
-            const qreal angle = (M_PI / 3.0) * i - (M_PI / 2.0);
+            const qreal angle = (std::numbers::pi / 3.0) * i - (std::numbers::pi / 2.0);
             pts[i] = QPointF(cx + rad * std::cos(angle), cy + rad * std::sin(angle));
         }
 

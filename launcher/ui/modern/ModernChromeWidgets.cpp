@@ -34,6 +34,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 #ifdef Q_OS_WIN
 #include "ui/win/WinFluent.h"
@@ -126,7 +127,7 @@ void drawChromeGlyph(QPainter& p, ChromeGlyph glyph, const QRectF& r, const QCol
         case ChromeGlyph::Settings: {
             p.drawEllipse(c, s * 0.14, s * 0.14);
             for (int i = 0; i < 8; ++i) {
-                const qreal ang = (M_PI / 4.0) * i;
+                const qreal ang = (std::numbers::pi / 4.0) * i;
                 p.drawLine(QPointF(c.x() + s * 0.21 * std::cos(ang), c.y() + s * 0.21 * std::sin(ang)),
                            QPointF(c.x() + s * 0.30 * std::cos(ang), c.y() + s * 0.30 * std::sin(ang)));
             }
@@ -199,7 +200,7 @@ void drawChromeGlyph(QPainter& p, ChromeGlyph glyph, const QRectF& r, const QCol
             QPainterPath hex;
             const qreal rad = s * 0.30;
             for (int i = 0; i < 6; ++i) {
-                const qreal ang = (M_PI / 3.0) * i - M_PI / 2.0;
+                const qreal ang = (std::numbers::pi / 3.0) * i - std::numbers::pi / 2.0;
                 const QPointF pt(c.x() + rad * std::cos(ang), c.y() + rad * std::sin(ang));
                 if (i == 0)
                     hex.moveTo(pt);
