@@ -22,6 +22,7 @@
 #include <QStyledItemDelegate>
 
 #include "Application.h"
+#include "ui/modern/ModernChromeWidgets.h"
 #include "ui/themes/ThemeManager.h"
 
 class BasePage;
@@ -53,32 +54,105 @@ class PageViewDelegate : public QStyledItemDelegate {
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
 
-        const QRectF pillRect = QRectF(opt.rect).adjusted(10, 2, -10, -2);
+        const ModernPlatformStyle style = activeModernPlatformStyle();
         const bool selected = (opt.state & QStyle::State_Selected);
         const bool hovered = (opt.state & QStyle::State_MouseOver);
 
-        if (selected) {
-            painter->setPen(Qt::NoPen);
-            painter->setBrush(QColor(255, 255, 255, 36));
-            painter->drawRoundedRect(pillRect, 8.0, 8.0);
-        } else if (hovered) {
-            painter->setPen(Qt::NoPen);
-            painter->setBrush(QColor(255, 255, 255, 16));
-            painter->drawRoundedRect(pillRect, 8.0, 8.0);
+        if (style == ModernPlatformStyle::MacOS) {
+            const QRectF pillRect = QRectF(opt.rect).adjusted(10, 2, -10, -2);
+            if (selected) {
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(QColor(255, 255, 255, 36));
+                painter->drawRoundedRect(pillRect, 8.0, 8.0);
+            } else if (hovered) {
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(QColor(255, 255, 255, 16));
+                painter->drawRoundedRect(pillRect, 8.0, 8.0);
+            }
+
+            const int iconSize = 20;
+            const QRect iconRect(int(pillRect.left()) + 10, int(pillRect.center().y()) - iconSize / 2, iconSize, iconSize);
+            opt.icon.paint(painter, iconRect, Qt::AlignCenter);
+
+            QFont f = opt.font;
+            f.setPointSizeF(13.0);
+            f.setWeight(selected ? QFont::DemiBold : QFont::Normal);
+            painter->setFont(f);
+            painter->setPen(selected ? QColor(255, 255, 255) : QColor(225, 225, 230));
+
+            const QRect textRect(iconRect.right() + 9, int(pillRect.top()), int(pillRect.right()) - iconRect.right() - 16,
+                                 int(pillRect.height()));
+            const QString elided = painter->fontMetrics().elidedText(opt.text, Qt::ElideRight, textRect.width());
+            painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, elided);
+
+            painter->restore();
+            return;
+        }
+
+        const bool isDark = isModernDarkPalette(opt.palette);
+        const QColor fg = opt.palette.color(QPalette::WindowText);
+        const QColor accent = isDark ? QColor(146, 227, 88) : QColor(63, 140, 24);
+        const QRectF rowRect = (style == ModernPlatformStyle::Windows10)
+                                   ? QRectF(opt.rect).adjusted(0, 1, 0, -1)
+                                   : QRectF(opt.rect).adjusted(8, 2, -8, -2);
+
+        if (style == ModernPlatformStyle::Windows11) {
+            if (selected) {
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(isDark ? QColor(255, 255, 255, 18) : QColor(0, 0, 0, 14));
+                painter->drawRoundedRect(rowRect, 4.0, 4.0);
+                painter->setBrush(accent);
+                painter->drawRoundedRect(QRectF(rowRect.left(), rowRect.center().y() - 8.0, 3.0, 16.0), 1.5, 1.5);
+            } else if (hovered) {
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(isDark ? QColor(255, 255, 255, 12) : QColor(0, 0, 0, 9));
+                painter->drawRoundedRect(rowRect, 4.0, 4.0);
+            }
+        } else if (style == ModernPlatformStyle::Windows10) {
+            if (selected) {
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(isDark ? QColor(255, 255, 255, 22) : QColor(0, 0, 0, 16));
+                painter->drawRect(rowRect);
+                painter->setBrush(accent);
+                painter->drawRect(QRectF(rowRect.left(), rowRect.center().y() - 11.0, 3.0, 22.0));
+            } else if (hovered) {
+                painter->setPen(QPen(isDark ? QColor(255, 255, 255, 55) : QColor(0, 0, 0, 45), 1.0));
+                painter->setBrush(isDark ? QColor(255, 255, 255, 14) : QColor(0, 0, 0, 10));
+                painter->drawRect(rowRect.adjusted(0.5, 0.5, -0.5, -0.5));
+            }
+        } else {
+            // LinuxNative (Adwaita / Breeze style highlight)
+            if (selected) {
+                QColor sel = opt.palette.color(QPalette::Highlight);
+                sel.setAlpha(isDark ? 55 : 38);
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(sel);
+                painter->drawRoundedRect(rowRect, 6.0, 6.0);
+            } else if (hovered) {
+                QColor hov = fg;
+                hov.setAlpha(18);
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(hov);
+                painter->drawRoundedRect(rowRect, 6.0, 6.0);
+            }
         }
 
         const int iconSize = 20;
-        const QRect iconRect(int(pillRect.left()) + 10, int(pillRect.center().y()) - iconSize / 2, iconSize, iconSize);
+        const QRect iconRect(int(rowRect.left()) + 12, int(rowRect.center().y()) - iconSize / 2, iconSize, iconSize);
         opt.icon.paint(painter, iconRect, Qt::AlignCenter);
 
         QFont f = opt.font;
-        f.setPointSizeF(13.0);
+        f.setPointSizeF(12.5);
         f.setWeight(selected ? QFont::DemiBold : QFont::Normal);
         painter->setFont(f);
-        painter->setPen(selected ? QColor(255, 255, 255) : QColor(225, 225, 230));
+        QColor textCol = fg;
+        if (!selected) {
+            textCol.setAlpha(215);
+        }
+        painter->setPen(textCol);
 
-        const QRect textRect(iconRect.right() + 9, int(pillRect.top()), int(pillRect.right()) - iconRect.right() - 16,
-                             int(pillRect.height()));
+        const QRect textRect(iconRect.right() + 10, int(rowRect.top()), int(rowRect.right()) - iconRect.right() - 16,
+                             int(rowRect.height()));
         const QString elided = painter->fontMetrics().elidedText(opt.text, Qt::ElideRight, textRect.width());
         painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, elided);
 

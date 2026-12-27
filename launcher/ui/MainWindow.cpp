@@ -114,13 +114,17 @@
 #include "ui/widgets/EditableLabel.h"
 
 #ifdef Q_OS_MACOS
+#include "ui/macos/MacLiquidGlass.h"
+#endif
+#ifdef Q_OS_WIN
+#include "ui/win/WinFluent.h"
+#endif
 #include <QPainter>
 #include <QResizeEvent>
 #include <QShowEvent>
 #include <QVBoxLayout>
 #include "ui/macos/LiquidGlassWidgets.h"
-#include "ui/macos/MacLiquidGlass.h"
-#endif
+#include "ui/modern/ModernChromeWidgets.h"
 
 #include "minecraft/PackProfile.h"
 #include "minecraft/VersionFile.h"
@@ -451,10 +455,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 
     retranslateUi();
 
-#ifdef Q_OS_MACOS
     setupLiquidGlassUi();
     applyLiquidGlassMode(APPLICATION->themeManager()->isLiquidGlassActive());
-#endif
 }
 
 // macOS always has a native menu bar, so these fixes are not applicable
@@ -620,13 +622,11 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
 
 void MainWindow::updateMainToolBar()
 {
-#ifdef Q_OS_MACOS
     if (m_liquidGlassEnabled) {
         ui->menuBar->setVisible(APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
         ui->mainToolBar->setVisible(false);
         return;
     }
-#endif
     ui->menuBar->setVisible(APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
     ui->mainToolBar->setVisible(ui->menuBar->isNativeMenuBar() || !APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
 }
@@ -641,7 +641,6 @@ void MainWindow::updateLaunchButton()
     if (m_selectedInstance)
         m_selectedInstance->populateLaunchMenu(launchMenu);
     ui->actionLaunchInstance->setMenu(launchMenu);
-#ifdef Q_OS_MACOS
     if (m_glassMoreMenu) {
         m_glassMoreMenu->clear();
         if (m_selectedInstance) {
@@ -652,7 +651,6 @@ void MainWindow::updateLaunchButton()
         m_glassMoreMenu->addAction(ui->actionChangeInstGroup);
         m_glassMoreMenu->addAction(ui->actionChangeInstIcon);
     }
-#endif
 }
 
 void MainWindow::updateThemeMenu()
@@ -769,9 +767,7 @@ void MainWindow::updatesAllowedChanged(bool allowed)
         return;
     }
     ui->actionCheckUpdate->setEnabled(allowed);
-#ifdef Q_OS_MACOS
     syncLiquidGlassToolbarState();
-#endif
 }
 
 /*
@@ -812,18 +808,14 @@ void MainWindow::defaultAccountChanged()
         } else {
             ui->actionAccountsButton->setIcon(face);
         }
-#ifdef Q_OS_MACOS
         updateLiquidGlassAccount();
-#endif
         return;
     }
 
     // Set the icon to the "no account" icon.
     ui->actionAccountsButton->setIcon(QIcon::fromTheme("noaccount"));
     ui->actionAccountsButton->setText(tr("Accounts"));
-#ifdef Q_OS_MACOS
     updateLiquidGlassAccount();
-#endif
 }
 
 bool MainWindow::eventFilter(QObject* obj, QEvent* ev)
@@ -902,9 +894,7 @@ void MainWindow::updateCatState()
     m_catSeparator->setVisible(catEnabled);
     ui->actionCAT->setChecked(catVisible);
     setCatBackground(catVisible);
-#ifdef Q_OS_MACOS
     syncLiquidGlassToolbarState();
-#endif
 }
 
 void MainWindow::runModalTask(Task* task)
@@ -1293,11 +1283,9 @@ void MainWindow::updateInstanceToolIcon(QString new_icon)
     auto icon = APPLICATION->icons()->getIcon(m_currentInstIcon);
     ui->actionChangeInstIcon->setIcon(icon);
     m_changeIconButton->setIcon(icon);
-#ifdef Q_OS_MACOS
     if (m_glassInspector) {
         m_glassInspector->setInstanceIcon(icon);
     }
-#endif
 }
 
 void MainWindow::setSelectedInstanceById(const QString& id)
@@ -1731,11 +1719,9 @@ void MainWindow::changeEvent(QEvent* event)
     if (event->type() == QEvent::LanguageChange) {
         retranslateUi();
     }
-#ifdef Q_OS_MACOS
     if (event->type() == QEvent::StyleChange && m_glassLeftPane) {
         applyLiquidGlassMode(APPLICATION->themeManager()->isLiquidGlassActive());
     }
-#endif
     QMainWindow::changeEvent(event);
 }
 
@@ -1834,9 +1820,7 @@ void MainWindow::instanceChanged(const QModelIndex& current, [[maybe_unused]] co
 
         connect(m_selectedInstance, &BaseInstance::runningStatusChanged, this, &MainWindow::refreshCurrentInstance);
         connect(m_selectedInstance, &BaseInstance::profilerChanged, this, &MainWindow::refreshCurrentInstance);
-#ifdef Q_OS_MACOS
         updateLiquidGlassInspector();
-#endif
     } else {
         APPLICATION->settings()->set("SelectedInstance", QString());
         selectionBad();
@@ -1870,9 +1854,7 @@ void MainWindow::selectionBad()
     updateLaunchButton();
     m_nameLabel->setText(tr("No Instance Selected"));
     updateInstanceToolIcon("default");
-#ifdef Q_OS_MACOS
     updateLiquidGlassInspector();
-#endif
 
     // ...and then see if we can enable the previously selected instance
     setSelectedInstanceById(APPLICATION->settings()->get("SelectedInstance").toString());
@@ -1921,11 +1903,9 @@ void MainWindow::updateStatusCenter()
             tr("Total playtime: %1")
                 .arg(Time::prettifyDuration(timePlayed, APPLICATION->settings()->get("ShowGameTimeWithoutDays").toBool())));
     }
-#ifdef Q_OS_MACOS
     if (m_glassInspector) {
         m_glassInspector->setTotalPlaytimeText(m_statusCenter->text());
     }
-#endif
 }
 // "Instance actions" are actions that require an instance to be selected (i.e. "new instance" is not here)
 // Actions that also require other conditions (e.g. a running instance) won't be changed.
@@ -1985,7 +1965,6 @@ void MainWindow::handleInstanceRename(const QString& before, const QString& afte
     }
 }
 
-#ifdef Q_OS_MACOS
 void MainWindow::setupLiquidGlassUi()
 {
     m_glassLeftPane = new QWidget(ui->centralWidget);
@@ -1998,6 +1977,16 @@ void MainWindow::setupLiquidGlassUi()
     m_glassTopSpacer->setFixedHeight(4);
     m_glassTopSpacer->setAttribute(Qt::WA_TranslucentBackground);
     leftLayout->addWidget(m_glassTopSpacer);
+
+    m_modernTopBar = new ModernMainTopBar(m_glassLeftPane);
+    m_modernTopBar->setHelpMenu(ui->actionHelpButton->menu());
+    m_modernTopBar->setFoldersMenu(ui->foldersMenu);
+    connect(m_modernTopBar, &ModernMainTopBar::newsClicked, this, &MainWindow::newsButtonClicked);
+    connect(m_modernTopBar, &ModernMainTopBar::settingsClicked, ui->actionSettings, &QAction::trigger);
+    connect(m_modernTopBar, &ModernMainTopBar::updateClicked, ui->actionCheckUpdate, &QAction::trigger);
+    connect(m_modernTopBar, &ModernMainTopBar::catToggled, ui->actionCAT, &QAction::setChecked);
+    connect(m_modernTopBar, &ModernMainTopBar::addInstanceClicked, ui->actionAddInstance, &QAction::trigger);
+    leftLayout->addWidget(m_modernTopBar);
 
     m_glassInspector = new LiquidGlassInspectorPanel(ui->centralWidget);
 
@@ -2037,13 +2026,16 @@ void MainWindow::applyLiquidGlassMode(bool enabled)
     }
 
     m_liquidGlassEnabled = enabled;
+    const bool useMacNativeChrome = (activeModernPlatformStyle() == ModernPlatformStyle::MacOS);
 
     if (enabled) {
         ui->mainToolBar->hide();
         ui->newsToolBar->hide();
         ui->instanceToolBar->hide();
         ui->statusBar->hide();
+#ifdef Q_OS_MACOS
         setUnifiedTitleAndToolBarOnMac(false);
+#endif
 
         ui->horizontalLayout->removeWidget(view);
         if (auto* leftLayout = qobject_cast<QVBoxLayout*>(m_glassLeftPane->layout())) {
@@ -2059,29 +2051,49 @@ void MainWindow::applyLiquidGlassMode(bool enabled)
         }
 
         m_glassLeftPane->show();
-        m_glassTopSpacer->show();
+        m_glassTopSpacer->setVisible(useMacNativeChrome);
+        if (m_modernTopBar) {
+            m_modernTopBar->setHelpMenu(ui->actionHelpButton->menu());
+            m_modernTopBar->setFoldersMenu(ui->foldersMenu);
+            m_modernTopBar->setVisible(!useMacNativeChrome);
+        }
         m_glassAccountWidget->show();
         m_glassAccountWidget->raise();
+        m_glassInspector->syncPlatformButtons();
         m_glassInspector->show();
 
-        setAttribute(Qt::WA_TranslucentBackground, true);
-        ui->centralWidget->setAttribute(Qt::WA_TranslucentBackground, true);
         view->setAttribute(Qt::WA_TranslucentBackground, true);
         view->viewport()->setAttribute(Qt::WA_TranslucentBackground, true);
         view->viewport()->setAutoFillBackground(false);
         view->setStyleSheet(QStringLiteral("QAbstractItemView { background: transparent; border: none; }"));
 
-        MacLiquidGlass::applyMainWindowGlass(this, m_glassInspector->width(), true);
+        if (useMacNativeChrome) {
+#ifdef Q_OS_MACOS
+            setAttribute(Qt::WA_TranslucentBackground, true);
+            ui->centralWidget->setAttribute(Qt::WA_TranslucentBackground, true);
+            MacLiquidGlass::applyMainWindowGlass(this, m_glassInspector->width(), true);
 
-        MacLiquidGlass::ToolbarCallbacks tbCallbacks;
-        tbCallbacks.onNews = [this] { newsButtonClicked(); };
-        tbCallbacks.onSettings = [this] { ui->actionSettings->trigger(); };
-        tbCallbacks.onUpdate = [this] { ui->actionCheckUpdate->trigger(); };
-        tbCallbacks.onCatToggled = [this](bool checked) { ui->actionCAT->setChecked(checked); };
-        tbCallbacks.onAddInstance = [this] { ui->actionAddInstance->trigger(); };
-        tbCallbacks.helpMenu = ui->actionHelpButton->menu();
-        tbCallbacks.foldersMenu = ui->foldersMenu;
-        MacLiquidGlass::configureMainWindowToolbar(this, tbCallbacks);
+            MacLiquidGlass::ToolbarCallbacks tbCallbacks;
+            tbCallbacks.onNews = [this] { newsButtonClicked(); };
+            tbCallbacks.onSettings = [this] { ui->actionSettings->trigger(); };
+            tbCallbacks.onUpdate = [this] { ui->actionCheckUpdate->trigger(); };
+            tbCallbacks.onCatToggled = [this](bool checked) { ui->actionCAT->setChecked(checked); };
+            tbCallbacks.onAddInstance = [this] { ui->actionAddInstance->trigger(); };
+            tbCallbacks.helpMenu = ui->actionHelpButton->menu();
+            tbCallbacks.foldersMenu = ui->foldersMenu;
+            MacLiquidGlass::configureMainWindowToolbar(this, tbCallbacks);
+#endif
+        } else {
+#ifdef Q_OS_MACOS
+            MacLiquidGlass::removeMainWindowGlass(this);
+#endif
+            ui->centralWidget->setAttribute(Qt::WA_TranslucentBackground, true);
+#ifdef Q_OS_WIN
+            WinFluent::applyWindowMica(this, false);
+#else
+            setAttribute(Qt::WA_TranslucentBackground, false);
+#endif
+        }
 
         syncLiquidGlassToolbarState();
         updateLiquidGlassAccount();
@@ -2089,8 +2101,14 @@ void MainWindow::applyLiquidGlassMode(bool enabled)
         updateLaunchButton();
         view->updateGeometries();
         syncLiquidGlassPills();
+        update();
     } else {
+#ifdef Q_OS_MACOS
         MacLiquidGlass::removeMainWindowGlass(this);
+#endif
+#ifdef Q_OS_WIN
+        WinFluent::removeWindowMica(this);
+#endif
 
         m_glassLeftPane->hide();
         m_glassInspector->hide();
@@ -2115,8 +2133,11 @@ void MainWindow::applyLiquidGlassMode(bool enabled)
         ui->newsToolBar->setVisible(ui->newsToolBar->toggleViewAction()->isChecked());
         ui->instanceToolBar->setVisible(ui->instanceToolBar->toggleViewAction()->isChecked());
         setStatusBarVisibility(APPLICATION->settings()->get("StatusBarVisible").toBool());
+#ifdef Q_OS_MACOS
         setUnifiedTitleAndToolBarOnMac(true);
+#endif
         view->updateGeometries();
+        update();
     }
 }
 
@@ -2125,9 +2146,18 @@ void MainWindow::syncLiquidGlassToolbarState()
     if (!m_liquidGlassEnabled) {
         return;
     }
-    MacLiquidGlass::updateToolbarState(this, ui->actionCheckUpdate->isVisible(), ui->actionCheckUpdate->isEnabled(),
-                                       ui->actionCAT->isVisible(), ui->actionCAT->isChecked(),
-                                       newsLabel ? newsLabel->text() : tr("News"));
+    if (m_modernTopBar && activeModernPlatformStyle() != ModernPlatformStyle::MacOS) {
+        m_modernTopBar->setUpdateState(ui->actionCheckUpdate->isVisible(), ui->actionCheckUpdate->isEnabled());
+        m_modernTopBar->setCatState(ui->actionCAT->isVisible(), ui->actionCAT->isChecked());
+        m_modernTopBar->setNewsTooltip(newsLabel ? newsLabel->text() : tr("News"));
+    }
+#ifdef Q_OS_MACOS
+    if (activeModernPlatformStyle() == ModernPlatformStyle::MacOS) {
+        MacLiquidGlass::updateToolbarState(this, ui->actionCheckUpdate->isVisible(), ui->actionCheckUpdate->isEnabled(),
+                                           ui->actionCAT->isVisible(), ui->actionCAT->isChecked(),
+                                           newsLabel ? newsLabel->text() : tr("News"));
+    }
+#endif
 }
 
 void MainWindow::syncLiquidGlassPills()
@@ -2141,11 +2171,15 @@ void MainWindow::syncLiquidGlassPills()
     m_glassAccountWidget->move(accountX, accountY);
     m_glassAccountWidget->raise();
 
-    QList<MacLiquidGlass::NativeButtonSpec> buttons;
-    buttons.append(m_glassInspector->collectNativeButtons(this));
-    buttons.append(m_glassAccountWidget->nativeButtonSpec(this));
+#ifdef Q_OS_MACOS
+    if (activeModernPlatformStyle() == ModernPlatformStyle::MacOS) {
+        QList<MacLiquidGlass::NativeButtonSpec> buttons;
+        buttons.append(m_glassInspector->collectNativeButtons(this));
+        buttons.append(m_glassAccountWidget->nativeButtonSpec(this));
 
-    MacLiquidGlass::updateMainWindowLayout(this, m_glassInspector->width(), buttons);
+        MacLiquidGlass::updateMainWindowLayout(this, m_glassInspector->width(), buttons);
+    }
+#endif
 }
 
 void MainWindow::updateLiquidGlassAccount()
@@ -2209,8 +2243,76 @@ void MainWindow::showEvent(QShowEvent* event)
 {
     QMainWindow::showEvent(event);
     if (m_liquidGlassEnabled) {
-        MacLiquidGlass::applyMainWindowGlass(this, m_glassInspector ? m_glassInspector->width() : 245, true);
+#ifdef Q_OS_MACOS
+        if (activeModernPlatformStyle() == ModernPlatformStyle::MacOS) {
+            MacLiquidGlass::applyMainWindowGlass(this, m_glassInspector ? m_glassInspector->width() : 245, true);
+        }
+#endif
+#ifdef Q_OS_WIN
+        WinFluent::applyWindowMica(this, false);
+#endif
         syncLiquidGlassPills();
     }
 }
+
+void MainWindow::paintEvent(QPaintEvent* event)
+{
+    if (!m_liquidGlassEnabled) {
+        QMainWindow::paintEvent(event);
+        return;
+    }
+
+    const ModernPlatformStyle style = activeModernPlatformStyle();
+    bool mica = false;
+#ifdef Q_OS_WIN
+    mica = WinFluent::isMicaActive(this);
 #endif
+    if (style == ModernPlatformStyle::MacOS && !mica) {
+        QMainWindow::paintEvent(event);
+        return;
+    }
+
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    const int inspW = m_glassInspector ? m_glassInspector->width() : 245;
+    const int leftW = std::max(0, width() - inspW);
+    const int topH = (m_modernTopBar && m_modernTopBar->isVisible()) ? m_modernTopBar->height() : 0;
+    const bool isDark = isModernDarkPalette(palette());
+
+    if (style == ModernPlatformStyle::Windows11) {
+        const QColor chromeBg = mica ? (isDark ? QColor(24, 24, 27, 175) : QColor(243, 243, 243, 185))
+                                     : (isDark ? QColor(32, 32, 32) : QColor(243, 243, 243));
+        p.fillRect(rect(), chromeBg);
+
+        // Elevated WinUI 3 Layer Card around the instance grid
+        const QRectF cardRect(8.0, topH + 4.0, std::max(0, leftW - 14), std::max(0, height() - topH - 12));
+        if (cardRect.width() > 20 && cardRect.height() > 20) {
+            const QColor cardBg = isDark ? QColor(39, 39, 42, mica ? 225 : 255) : QColor(255, 255, 255, mica ? 235 : 255);
+            const QColor cardBorder = isDark ? QColor(255, 255, 255, 18) : QColor(0, 0, 0, 18);
+            p.setPen(QPen(cardBorder, 1.0));
+            p.setBrush(cardBg);
+            p.drawRoundedRect(cardRect, 8.0, 8.0);
+        }
+        return;
+    }
+
+    if (style == ModernPlatformStyle::Windows10) {
+        const QColor chromeBg = isDark ? QColor(31, 31, 31) : QColor(230, 230, 230);
+        const QColor contentBg = isDark ? QColor(43, 43, 43) : QColor(255, 255, 255);
+        const QColor div = isDark ? QColor(56, 56, 56) : QColor(205, 205, 205);
+        p.fillRect(0, 0, leftW, topH, chromeBg);
+        p.fillRect(0, topH, leftW, std::max(0, height() - topH), contentBg);
+        p.fillRect(leftW, 0, inspW, height(), chromeBg);
+        p.fillRect(leftW, 0, 1, height(), div);
+        return;
+    }
+
+    // LinuxNative: pure system palette split view
+    const QColor chromeBg = palette().color(QPalette::Window);
+    const QColor contentBg = palette().color(QPalette::Base);
+    const QColor div = palette().color(QPalette::Mid);
+    p.fillRect(0, 0, leftW, topH, chromeBg);
+    p.fillRect(0, topH, leftW, std::max(0, height() - topH), contentBg);
+    p.fillRect(leftW, 0, inspW, height(), chromeBg);
+    p.fillRect(leftW, 0, 1, height(), div);
+}

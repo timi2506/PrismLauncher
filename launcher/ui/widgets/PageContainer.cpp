@@ -296,6 +296,13 @@ int PageContainer::sidebarWidth() const
     return m_pageList ? m_pageList->width() : 190;
 }
 
+void PageContainer::setTopBarWidget(QWidget* widget)
+{
+    if (m_headerLayout && widget && m_headerLayout->indexOf(widget) < 0) {
+        m_headerLayout->addWidget(widget, 1);
+    }
+}
+
 void PageContainer::applyLiquidGlassStyle(bool enabled, bool hideHeader, int topContentMargin, int sidebarTopPadding)
 {
     if (enabled) {

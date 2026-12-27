@@ -17,10 +17,16 @@
  */
 #pragma once
 
+#include <QPalette>
+#include <QString>
+
 #include "ITheme.h"
 
 class LiquidGlassTheme : public ITheme {
    public:
+    explicit LiquidGlassTheme(QString systemStyle = QString(), QPalette systemPalette = QPalette())
+        : m_systemStyle(std::move(systemStyle)), m_systemPalette(std::move(systemPalette))
+    {}
     virtual ~LiquidGlassTheme() {}
 
     QString id() override;
@@ -32,4 +38,8 @@ class LiquidGlassTheme : public ITheme {
     QPalette colorScheme() override;
     double fadeAmount() override;
     QColor fadeColor() override;
+
+   private:
+    QString m_systemStyle;
+    QPalette m_systemPalette;
 };

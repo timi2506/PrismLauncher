@@ -32,10 +32,8 @@ class HintOverrideProxyStyle : public QProxyStyle {
                   const QWidget* widget = nullptr,
                   QStyleHintReturn* returnData = nullptr) const override;
 
-#ifdef Q_OS_MACOS
     void drawPrimitive(QStyle::PrimitiveElement element,
                        const QStyleOption* option,
                        QPainter* painter,
                        const QWidget* widget = nullptr) const override;
-#endif
 };

@@ -30,9 +30,9 @@
 #include "ui/themes/CatPack.h"
 #include "ui/themes/CustomTheme.h"
 #include "ui/themes/DarkTheme.h"
+#include "ui/themes/LiquidGlassTheme.h"
 #ifdef Q_OS_MACOS
 #include "ui/macos/MacLiquidGlassButtons.h"
-#include "ui/themes/LiquidGlassTheme.h"
 #endif
 #include "ui/themes/SystemTheme.h"
 
@@ -147,9 +147,7 @@ void ThemeManager::initializeWidgets()
 {
     themeDebugLog() << "<> Initializing Widget Themes";
     themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<SystemTheme>(m_defaultStyle, m_defaultPalette, true));
-#ifdef Q_OS_MACOS
-    themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<LiquidGlassTheme>());
-#endif
+    themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<LiquidGlassTheme>(m_defaultStyle, m_defaultPalette));
     auto darkThemeId = addTheme(std::make_unique<DarkTheme>());
     themeDebugLog() << "Loading Built-in Theme:" << darkThemeId;
     themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<BrightTheme>());

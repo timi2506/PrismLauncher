@@ -1276,14 +1276,7 @@ bool Application::createSetupWizard()
             settings()->set("IconTheme", defaultIconTheme);
         }
         if (!validWidgets) {
-#if defined(Q_OS_LINUX)
-            const QString style = "system";
-#elif defined(Q_OS_MACOS)
             const QString style = QStringLiteral("liquid_glass");
-#else
-            const QString style = darkMode ? QStringLiteral("dark") : QStringLiteral("bright");
-#endif
-
             settings()->set("ApplicationTheme", style);
         }
 

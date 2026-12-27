@@ -24,7 +24,9 @@
 #include <QString>
 #include <QWidget>
 
+#ifdef Q_OS_MACOS
 #include "ui/macos/MacLiquidGlass.h"
+#endif
 
 class QLabel;
 class QMenu;
@@ -138,12 +140,20 @@ class LiquidGlassAccountWidget : public QWidget {
     void setAccount(const QString& displayName, const QPixmap& avatar);
     void setMenu(QMenu* menu);
 
+#ifdef Q_OS_MACOS
     MacLiquidGlass::NativeButtonSpec nativeButtonSpec(QWidget* rootWindow) const;
+#endif
     QSize sizeHint() const override;
 
    protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    void enterEvent(QEnterEvent* event) override;
+#else
+    void enterEvent(QEvent* event) override;
+#endif
+    void leaveEvent(QEvent* event) override;
 
    private:
     QRect pillRectLocal() const;
@@ -151,6 +161,7 @@ class LiquidGlassAccountWidget : public QWidget {
     QString m_displayName;
     QPixmap m_avatar;
     QMenu* m_menu = nullptr;
+    bool m_hovered = false;
 };
 
 class LiquidGlassInspectorPanel : public QWidget {
@@ -166,8 +177,11 @@ class LiquidGlassInspectorPanel : public QWidget {
     void setMoreMenu(QMenu* menu);
     void setFolderMenu(QMenu* menu);
     void setExportMenu(QMenu* menu);
+    void syncPlatformButtons();
 
+#ifdef Q_OS_MACOS
     QList<MacLiquidGlass::NativeButtonSpec> collectNativeButtons(QWidget* rootWindow) const;
+#endif
 
    signals:
     void changeIconRequested();
@@ -183,13 +197,18 @@ class LiquidGlassInspectorPanel : public QWidget {
 
    protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void changeEvent(QEvent* event) override;
 
    private:
+    void refreshPlatformColors();
     QAbstractButton* m_iconBtn = nullptr;
     QLabel* m_titleLabel = nullptr;
     QWidget* m_moreAnchor = nullptr;
     QWidget* m_playAnchor = nullptr;
     QWidget* m_killAnchor = nullptr;
+    LiquidGlassIconButton* m_moreBtn = nullptr;
+    QAbstractButton* m_playHexBtn = nullptr;
+    LiquidGlassIconButton* m_killBtn = nullptr;
     QMenu* m_moreMenu = nullptr;
 
     LiquidGlassIconButton* m_editBtn = nullptr;

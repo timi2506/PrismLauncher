@@ -17,6 +17,7 @@
  */
 
 #include "LiquidGlassWidgets.h"
+#include "ui/modern/ModernChromeWidgets.h"
 
 #include <QDateTime>
 #include <QEnterEvent>
@@ -28,9 +29,12 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QStyle>
+#include <QStyleOptionButton>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWindow>
+#include <cmath>
 
 #include "BaseInstance.h"
 #include "MMCTime.h"
@@ -392,9 +396,23 @@ void LiquidGlassIconButton::paintEvent(QPaintEvent*)
     const QRectF r(rect());
 
     if (m_style == ButtonStyle::AccentCircle) {
-        // Native tinted NSGlassEffectView sits beneath this button.
-        // Draw only subtle interactive hover/pressed feedback and the crisp glyph.
-        if (isEnabled() && (isDown() || m_hovered)) {
+        if (activeModernPlatformStyle() != ModernPlatformStyle::MacOS) {
+            const bool isWin11 = (activeModernPlatformStyle() == ModernPlatformStyle::Windows11);
+            const bool isWin10 = (activeModernPlatformStyle() == ModernPlatformStyle::Windows10);
+            const QRectF fillRect = r.adjusted(1.0, 1.0, -1.0, -1.0);
+            const qreal radius = isWin11 ? 4.0 : (isWin10 ? 0.0 : fillRect.height() * 0.5);
+            QColor fill = m_accentColor;
+            if (!isEnabled()) {
+                fill.setAlpha(110);
+            } else if (isDown()) {
+                fill = fill.darker(112);
+            } else if (m_hovered) {
+                fill = fill.lighter(108);
+            }
+            p.setPen(QPen(QColor(255, 255, 255, 70), 1.0));
+            p.setBrush(fill);
+            p.drawRoundedRect(fillRect, radius, radius);
+        } else if (isEnabled() && (isDown() || m_hovered)) {
             p.setPen(Qt::NoPen);
             p.setBrush(isDown() ? QColor(0, 0, 0, 28) : QColor(255, 255, 255, 34));
             p.drawEllipse(r.adjusted(1.5, 1.5, -1.5, -1.5));
@@ -409,13 +427,36 @@ void LiquidGlassIconButton::paintEvent(QPaintEvent*)
     }
 
     if (m_style == ButtonStyle::GridAction) {
+        const ModernPlatformStyle style = activeModernPlatformStyle();
+        const bool isDark = (style == ModernPlatformStyle::MacOS) || isModernDarkPalette(palette());
         if (m_hovered && isEnabled()) {
-            p.setPen(Qt::NoPen);
-            p.setBrush(QColor(255, 255, 255, 22));
-            p.drawRoundedRect(r.adjusted(2, 1, -2, -1), 10.0, 10.0);
+            if (style == ModernPlatformStyle::MacOS) {
+                p.setPen(Qt::NoPen);
+                p.setBrush(QColor(255, 255, 255, 22));
+                p.drawRoundedRect(r.adjusted(2, 1, -2, -1), 10.0, 10.0);
+            } else if (style == ModernPlatformStyle::Windows10) {
+                p.setPen(QPen(isDark ? QColor(255, 255, 255, 68) : QColor(0, 0, 0, 58), 1.0));
+                p.setBrush(isDark ? QColor(255, 255, 255, 18) : QColor(0, 0, 0, 12));
+                p.drawRect(r.adjusted(2, 1, -2, -1));
+            } else {
+                const qreal rad = (style == ModernPlatformStyle::Windows11) ? 4.0 : 6.0;
+                p.setPen(Qt::NoPen);
+                p.setBrush(isDark ? QColor(255, 255, 255, 20) : QColor(0, 0, 0, 14));
+                p.drawRoundedRect(r.adjusted(2, 1, -2, -1), rad, rad);
+            }
         }
         QColor iconCol = m_glyphColor;
-        QColor textCol(174, 174, 178);
+        QColor textCol = (style == ModernPlatformStyle::MacOS) ? QColor(174, 174, 178) : palette().color(QPalette::WindowText);
+        if (style != ModernPlatformStyle::MacOS) {
+            textCol.setAlpha(190);
+            if (!isDark) {
+                if (iconCol == QColor(146, 227, 88)) {
+                    iconCol = QColor(52, 132, 22);
+                } else if (iconCol == QColor(255, 91, 91)) {
+                    iconCol = QColor(196, 43, 43);
+                }
+            }
+        }
         if (!isEnabled()) {
             iconCol.setAlpha(85);
             textCol.setAlpha(95);
@@ -429,6 +470,35 @@ void LiquidGlassIconButton::paintEvent(QPaintEvent*)
         p.setPen(textCol);
         const QRectF textRect(r.left(), r.top() + 29.0, r.width(), r.height() - 30.0);
         p.drawText(textRect, Qt::AlignTop | Qt::AlignHCenter | Qt::TextWordWrap, text());
+        return;
+    }
+
+    if (activeModernPlatformStyle() != ModernPlatformStyle::MacOS) {
+        QStyleOptionButton opt;
+        opt.initFrom(this);
+        opt.rect = rect();
+        opt.state = QStyle::State_None;
+        if (isEnabled()) {
+            opt.state |= QStyle::State_Enabled;
+        }
+        if (m_hovered && isEnabled()) {
+            opt.state |= QStyle::State_MouseOver;
+        }
+        if (isDown()) {
+            opt.state |= QStyle::State_Sunken;
+        } else {
+            opt.state |= QStyle::State_Raised;
+        }
+        if (isCheckable() && isChecked()) {
+            opt.state |= QStyle::State_On;
+        }
+        style()->drawPrimitive(QStyle::PE_PanelButtonCommand, &opt, &p, this);
+
+        QColor iconCol = palette().color(QPalette::ButtonText);
+        if (!isEnabled()) {
+            iconCol.setAlpha(95);
+        }
+        drawGlyph(p, m_glyph, r, iconCol);
         return;
     }
 
@@ -621,6 +691,7 @@ QSize LiquidGlassAccountWidget::sizeHint() const
     return QSize(w, 78);
 }
 
+#ifdef Q_OS_MACOS
 MacLiquidGlass::NativeButtonSpec LiquidGlassAccountWidget::nativeButtonSpec(QWidget* rootWindow) const
 {
     MacLiquidGlass::NativeButtonSpec spec;
@@ -637,6 +708,7 @@ MacLiquidGlass::NativeButtonSpec LiquidGlassAccountWidget::nativeButtonSpec(QWid
     }
     return spec;
 }
+#endif
 
 void LiquidGlassAccountWidget::mousePressEvent(QMouseEvent* event)
 {
@@ -650,12 +722,71 @@ void LiquidGlassAccountWidget::mousePressEvent(QMouseEvent* event)
     QWidget::mousePressEvent(event);
 }
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+void LiquidGlassAccountWidget::enterEvent(QEnterEvent* event)
+{
+    m_hovered = true;
+    update();
+    QWidget::enterEvent(event);
+}
+#else
+void LiquidGlassAccountWidget::enterEvent(QEvent* event)
+{
+    m_hovered = true;
+    update();
+    QWidget::enterEvent(event);
+}
+#endif
+
+void LiquidGlassAccountWidget::leaveEvent(QEvent* event)
+{
+    m_hovered = false;
+    update();
+    QWidget::leaveEvent(event);
+}
+
 void LiquidGlassAccountWidget::paintEvent(QPaintEvent*)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
 
-    // Draw Minecraft bust slightly behind/above the top of the native glass pill
+    const ModernPlatformStyle style = activeModernPlatformStyle();
+    if (style != ModernPlatformStyle::MacOS) {
+        const QRect pill = pillRectLocal();
+        QStyleOptionButton opt;
+        opt.initFrom(this);
+        opt.rect = pill;
+        opt.state = QStyle::State_None;
+        if (isEnabled()) {
+            opt.state |= QStyle::State_Enabled;
+        }
+        if (m_hovered) {
+            opt.state |= QStyle::State_MouseOver;
+        }
+        opt.state |= QStyle::State_Raised;
+        this->style()->drawPrimitive(QStyle::PE_PanelButtonCommand, &opt, &p, this);
+
+        const QColor fg = palette().color(QPalette::ButtonText);
+        QFont f = font();
+        f.setPointSizeF(11.5);
+        f.setWeight(QFont::Medium);
+        p.setFont(f);
+        p.setPen(fg);
+        const QRectF textRect = QRectF(pill).adjusted(12, 0, -22, 0);
+        const QString elided = p.fontMetrics().elidedText(m_displayName, Qt::ElideRight, int(textRect.width()));
+        p.drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, elided);
+
+        // Small right chevron
+        QColor chevCol = fg;
+        chevCol.setAlpha(185);
+        p.setPen(QPen(chevCol, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        const qreal cx = pill.right() - 12.0;
+        const qreal cy = pill.center().y();
+        p.drawLine(QPointF(cx - 2.5, cy - 3.5), QPointF(cx + 1.5, cy));
+        p.drawLine(QPointF(cx + 1.5, cy), QPointF(cx - 2.5, cy + 3.5));
+    }
+
+    // Draw Minecraft bust slightly behind/above the top of the pill
     if (!m_avatar.isNull()) {
         const int avatarSize = 54;
         const int ax = (width() - avatarSize) / 2;
@@ -711,6 +842,171 @@ class RoundedIconButton : public QAbstractButton {
    private:
     QIcon m_icon;
 };
+
+class HexagonLaunchButton : public QAbstractButton {
+   public:
+    explicit HexagonLaunchButton(QWidget* parent = nullptr) : QAbstractButton(parent)
+    {
+        setFixedSize(68, 72);
+        setCursor(Qt::PointingHandCursor);
+        setAttribute(Qt::WA_TranslucentBackground);
+        setFocusPolicy(Qt::NoFocus);
+        setMouseTracking(true);
+    }
+
+    void setRunning(bool running)
+    {
+        m_running = running;
+        setToolTip(running ? tr("Kill") : tr("Launch"));
+        update();
+    }
+
+   protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+
+        if (!isEnabled()) {
+            p.setOpacity(0.42);
+        }
+
+        const ModernPlatformStyle platform = activeModernPlatformStyle();
+        const bool isDark = (platform == ModernPlatformStyle::MacOS) || isModernDarkPalette(palette());
+
+        const QRectF r(rect());
+        const qreal cx = r.center().x();
+        const qreal cy = r.center().y();
+        const qreal rx = std::max(1.0, r.width() * 0.5 - 2.5);
+        const qreal ry = std::max(1.0, r.height() * 0.5 - 2.5);
+        const qreal baseRad = std::min(rx / 0.8660254, ry);
+        const qreal rad = (platform == ModernPlatformStyle::Windows10 && isDown()) ? baseRad * 0.96 : baseRad;
+
+        QPointF pts[6];
+        for (int i = 0; i < 6; ++i) {
+            const qreal angle = (M_PI / 3.0) * i - (M_PI / 2.0);
+            pts[i] = QPointF(cx + rad * std::cos(angle), cy + rad * std::sin(angle));
+        }
+
+        const qreal cornerOffset = (platform == ModernPlatformStyle::Windows10)
+                                       ? 2.5
+                                       : ((platform == ModernPlatformStyle::Windows11) ? 7.0 : 7.5);
+        auto unitVec = [](const QPointF& a, const QPointF& b) {
+            const qreal dx = b.x() - a.x();
+            const qreal dy = b.y() - a.y();
+            const qreal len = std::hypot(dx, dy);
+            return len > 0.0001 ? QPointF(dx / len, dy / len) : QPointF(0, 0);
+        };
+
+        QPainterPath hex;
+        for (int i = 0; i < 6; ++i) {
+            const QPointF& prev = pts[(i + 5) % 6];
+            const QPointF& curr = pts[i];
+            const QPointF& next = pts[(i + 1) % 6];
+            const QPointF pIn = curr + unitVec(curr, prev) * cornerOffset;
+            const QPointF pOut = curr + unitVec(curr, next) * cornerOffset;
+            if (i == 0) {
+                hex.moveTo(pIn);
+            } else {
+                hex.lineTo(pIn);
+            }
+            hex.quadTo(curr, pOut);
+        }
+        hex.closeSubpath();
+
+        QColor baseCol;
+        if (m_running) {
+            baseCol = (platform == ModernPlatformStyle::LinuxNative) ? QColor(224, 27, 36) : QColor(232, 72, 85);
+        } else {
+            baseCol = isDark ? QColor(146, 227, 88) : QColor(63, 140, 24);
+        }
+        if (isDown()) {
+            baseCol = baseCol.darker(114);
+        } else if (m_hovered && isEnabled()) {
+            baseCol = baseCol.lighter(isDark ? 108 : 112);
+        }
+
+        if (platform == ModernPlatformStyle::Windows11) {
+            // Subtle Fluent elevation drop shadow
+            p.save();
+            p.translate(0, 1.5);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(0, 0, 0, isDark ? 65 : 35));
+            p.drawPath(hex);
+            p.restore();
+
+            QLinearGradient borderGrad(0, cy - rad, 0, cy + rad);
+            borderGrad.setColorAt(0.0, QColor(255, 255, 255, 72));
+            borderGrad.setColorAt(1.0, QColor(0, 0, 0, 68));
+            p.setPen(QPen(borderGrad, 1.0));
+            p.setBrush(baseCol);
+            p.drawPath(hex);
+        } else if (platform == ModernPlatformStyle::Windows10) {
+            // Crisp UWP matte hexagon + Reveal border on hover
+            if (m_hovered && isEnabled()) {
+                p.setPen(QPen(isDark ? QColor(255, 255, 255, 175) : QColor(0, 0, 0, 150), 2.0));
+            } else {
+                p.setPen(QPen(baseCol.darker(118), 1.0));
+            }
+            p.setBrush(baseCol);
+            p.drawPath(hex);
+        } else {
+            // Linux native (Adwaita/Breeze) or macOS fallback
+            p.setPen(QPen(isDark ? QColor(255, 255, 255, 38) : QColor(0, 0, 0, 44), 1.0));
+            p.setBrush(baseCol);
+            p.drawPath(hex);
+
+            QLinearGradient sheen(0, cy - rad, 0, cy + rad);
+            sheen.setColorAt(0.0, QColor(255, 255, 255, isDark ? 36 : 24));
+            sheen.setColorAt(0.45, QColor(255, 255, 255, 0));
+            p.setPen(Qt::NoPen);
+            p.setBrush(sheen);
+            p.drawPath(hex);
+        }
+
+        const QColor glyphCol = (m_running || !isDark) ? QColor(255, 255, 255) : QColor(20, 24, 16);
+        p.setBrush(glyphCol);
+        p.setPen(Qt::NoPen);
+        if (m_running) {
+            p.drawRoundedRect(QRectF(cx - 8.5, cy - 8.5, 17.0, 17.0), platform == ModernPlatformStyle::Windows10 ? 1.5 : 3.5,
+                              platform == ModernPlatformStyle::Windows10 ? 1.5 : 3.5);
+        } else {
+            QPainterPath tri;
+            tri.moveTo(cx - 6.5, cy - 10.5);
+            tri.lineTo(cx + 11.5, cy);
+            tri.lineTo(cx - 6.5, cy + 10.5);
+            tri.closeSubpath();
+            p.drawPath(tri);
+        }
+    }
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    void enterEvent(QEnterEvent* event) override
+    {
+        m_hovered = true;
+        update();
+        QAbstractButton::enterEvent(event);
+    }
+#else
+    void enterEvent(QEvent* event) override
+    {
+        m_hovered = true;
+        update();
+        QAbstractButton::enterEvent(event);
+    }
+#endif
+
+    void leaveEvent(QEvent* event) override
+    {
+        m_hovered = false;
+        update();
+        QAbstractButton::leaveEvent(event);
+    }
+
+   private:
+    bool m_running = false;
+    bool m_hovered = false;
+};
 }  // namespace
 
 LiquidGlassInspectorPanel::LiquidGlassInspectorPanel(QWidget* parent) : QWidget(parent)
@@ -752,17 +1048,35 @@ LiquidGlassInspectorPanel::LiquidGlassInspectorPanel(QWidget* parent) : QWidget(
     m_moreAnchor->setAttribute(Qt::WA_TransparentForMouseEvents);
     transportRow->addWidget(m_moreAnchor);
 
+    m_moreBtn = new LiquidGlassIconButton(LiquidGlassGlyph::MoreDots, LiquidGlassIconButton::ButtonStyle::GlassCircle, this);
+    m_moreBtn->setFixedSize(38, 38);
+    m_moreBtn->setToolTip(tr("More instance actions"));
+    transportRow->addWidget(m_moreBtn);
+
     m_playAnchor = new QWidget(this);
     m_playAnchor->setFixedSize(68, 72);
     m_playAnchor->setAttribute(Qt::WA_TranslucentBackground);
     m_playAnchor->setAttribute(Qt::WA_TransparentForMouseEvents);
     transportRow->addWidget(m_playAnchor);
 
+    auto* hexBtn = new HexagonLaunchButton(this);
+    connect(hexBtn, &QAbstractButton::clicked, this, &LiquidGlassInspectorPanel::launchRequested);
+    m_playHexBtn = hexBtn;
+    transportRow->addWidget(m_playHexBtn);
+
     m_killAnchor = new QWidget(this);
     m_killAnchor->setFixedSize(38, 38);
     m_killAnchor->setAttribute(Qt::WA_TranslucentBackground);
     m_killAnchor->setAttribute(Qt::WA_TransparentForMouseEvents);
     transportRow->addWidget(m_killAnchor);
+
+    m_killBtn = new LiquidGlassIconButton(LiquidGlassGlyph::KillHex, LiquidGlassIconButton::ButtonStyle::GlassCircle, this);
+    m_killBtn->setFixedSize(38, 38);
+    m_killBtn->setToolTip(tr("Kill"));
+    connect(m_killBtn, &QAbstractButton::clicked, this, &LiquidGlassInspectorPanel::killRequested);
+    transportRow->addWidget(m_killBtn);
+
+    syncPlatformButtons();
 
     root->addLayout(transportRow);
     root->addSpacing(26);
@@ -827,7 +1141,39 @@ LiquidGlassInspectorPanel::LiquidGlassInspectorPanel(QWidget* parent) : QWidget(
     root->addWidget(m_totalPlayedLabel);
     root->addWidget(m_totalPlaytimeLabel);
 
+    refreshPlatformColors();
     setInstance(nullptr, QIcon(), QString(), tr("Total playtime: 0s"));
+}
+
+void LiquidGlassInspectorPanel::changeEvent(QEvent* event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {
+        refreshPlatformColors();
+    }
+}
+
+void LiquidGlassInspectorPanel::refreshPlatformColors()
+{
+    const bool isMac = (activeModernPlatformStyle() == ModernPlatformStyle::MacOS);
+    const QColor primary = isMac ? QColor(245, 245, 247) : palette().color(QPalette::WindowText);
+    QColor secondary = isMac ? QColor(142, 142, 147) : palette().color(QPalette::WindowText);
+    if (!isMac) {
+        secondary.setAlpha(155);
+    }
+
+    if (m_titleLabel) {
+        m_titleLabel->setStyleSheet(QStringLiteral("color: %1; background: transparent;").arg(primary.name()));
+    }
+    if (m_versionLabel) {
+        m_versionLabel->setStyleSheet(QStringLiteral("color: %1; background: transparent;").arg(primary.name()));
+    }
+    const QString secCss = QStringLiteral("color: %1; background: transparent;").arg(secondary.name(QColor::HexArgb));
+    for (QLabel* lbl : { m_lastPlayedLabel, m_lastDurationLabel, m_totalPlayedLabel, m_totalPlaytimeLabel }) {
+        if (lbl) {
+            lbl->setStyleSheet(secCss);
+        }
+    }
 }
 
 bool LiquidGlassInspectorPanel::eventFilter(QObject* watched, QEvent* event)
@@ -854,6 +1200,12 @@ void LiquidGlassInspectorPanel::setInstance(BaseInstance* instance,
     m_duplicateBtn->setEnabled(m_hasInstance);
     m_shortcutBtn->setEnabled(m_hasInstance);
     m_deleteBtn->setEnabled(m_hasInstance);
+    if (m_moreBtn)
+        m_moreBtn->setEnabled(m_hasInstance);
+    if (m_playHexBtn)
+        m_playHexBtn->setEnabled(m_hasInstance);
+    if (m_killBtn)
+        m_killBtn->setEnabled(m_hasInstance && m_isRunning);
 
     if (!instance) {
         m_titleLabel->setText(tr("No Instance"));
@@ -910,11 +1262,37 @@ void LiquidGlassInspectorPanel::setTotalPlaytimeText(const QString& text)
 void LiquidGlassInspectorPanel::setRunningState(bool running)
 {
     m_isRunning = running;
+    if (auto* hexBtn = static_cast<HexagonLaunchButton*>(m_playHexBtn)) {
+        hexBtn->setRunning(running);
+    }
+    if (m_killBtn) {
+        m_killBtn->setEnabled(m_hasInstance && m_isRunning);
+    }
 }
 
 void LiquidGlassInspectorPanel::setMoreMenu(QMenu* menu)
 {
     m_moreMenu = menu;
+    if (m_moreBtn) {
+        m_moreBtn->setMenu(menu);
+    }
+}
+
+void LiquidGlassInspectorPanel::syncPlatformButtons()
+{
+    const bool useNativeOverlay = (activeModernPlatformStyle() == ModernPlatformStyle::MacOS);
+    if (m_moreAnchor)
+        m_moreAnchor->setVisible(useNativeOverlay);
+    if (m_playAnchor)
+        m_playAnchor->setVisible(useNativeOverlay);
+    if (m_killAnchor)
+        m_killAnchor->setVisible(useNativeOverlay);
+    if (m_moreBtn)
+        m_moreBtn->setVisible(!useNativeOverlay);
+    if (m_playHexBtn)
+        m_playHexBtn->setVisible(!useNativeOverlay);
+    if (m_killBtn)
+        m_killBtn->setVisible(!useNativeOverlay);
 }
 
 void LiquidGlassInspectorPanel::setFolderMenu(QMenu* menu)
@@ -927,6 +1305,7 @@ void LiquidGlassInspectorPanel::setExportMenu(QMenu* menu)
     m_exportBtn->setMenu(menu);
 }
 
+#ifdef Q_OS_MACOS
 QList<MacLiquidGlass::NativeButtonSpec> LiquidGlassInspectorPanel::collectNativeButtons(QWidget* rootWindow) const
 {
     QList<MacLiquidGlass::NativeButtonSpec> buttons;
@@ -976,3 +1355,4 @@ QList<MacLiquidGlass::NativeButtonSpec> LiquidGlassInspectorPanel::collectNative
 
     return buttons;
 }
+#endif

@@ -17,16 +17,21 @@
 
 #include <QDialogButtonBox>
 #include <QKeyEvent>
+#include <QPainter>
 #include <QPushButton>
 #include <QVBoxLayout>
 
 #include "Application.h"
 #include "settings/SettingsObject.h"
 
+#include "ui/modern/ModernChromeWidgets.h"
+#include "ui/themes/ThemeManager.h"
 #include "ui/widgets/PageContainer.h"
 #ifdef Q_OS_MACOS
 #include "ui/macos/MacLiquidGlass.h"
-#include "ui/themes/ThemeManager.h"
+#endif
+#ifdef Q_OS_WIN
+#include "ui/win/WinFluent.h"
 #endif
 
 PageDialog::PageDialog(BasePageProvider* pageProvider, QString defaultId, QWidget* parent) : QDialog(parent)
@@ -60,60 +65,129 @@ PageDialog::PageDialog(BasePageProvider* pageProvider, QString defaultId, QWidge
 
     restoreGeometry(QByteArray::fromBase64(APPLICATION->settings()->get("PagedGeometry").toString().toUtf8()));
 
-#ifdef Q_OS_MACOS
     applyLiquidGlassChrome(APPLICATION->themeManager()->isLiquidGlassActive());
-#endif
 }
 
 void PageDialog::changeEvent(QEvent* event)
 {
-#ifdef Q_OS_MACOS
     if (event->type() == QEvent::StyleChange && m_container) {
         applyLiquidGlassChrome(APPLICATION->themeManager()->isLiquidGlassActive());
     }
-#endif
     QDialog::changeEvent(event);
 }
 
 void PageDialog::showEvent(QShowEvent* event)
 {
     QDialog::showEvent(event);
-#ifdef Q_OS_MACOS
     if (APPLICATION->themeManager()->isLiquidGlassActive()) {
         applyLiquidGlassChrome(true);
     }
-#endif
 }
 
 void PageDialog::resizeEvent(QResizeEvent* event)
 {
     QDialog::resizeEvent(event);
 #ifdef Q_OS_MACOS
-    if (APPLICATION->themeManager()->isLiquidGlassActive() && m_container) {
+    if (APPLICATION->themeManager()->isLiquidGlassActive() && activeModernPlatformStyle() == ModernPlatformStyle::MacOS && m_container) {
         MacLiquidGlass::updateSidebarWindowWidth(this, m_container->sidebarWidth());
     }
 #endif
 }
 
-#ifdef Q_OS_MACOS
+void PageDialog::paintEvent(QPaintEvent* event)
+{
+    if (!APPLICATION->themeManager()->isLiquidGlassActive()) {
+        QDialog::paintEvent(event);
+        return;
+    }
+
+    const ModernPlatformStyle style = activeModernPlatformStyle();
+    bool mica = false;
+#ifdef Q_OS_WIN
+    mica = WinFluent::isMicaActive(this);
+#endif
+    if (style == ModernPlatformStyle::MacOS && !mica) {
+        QDialog::paintEvent(event);
+        return;
+    }
+
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    const int sideW = m_container ? m_container->sidebarWidth() : 190;
+    const bool isDark = isModernDarkPalette(palette());
+
+    if (style == ModernPlatformStyle::Windows11) {
+        const QColor chromeBg = mica ? (isDark ? QColor(24, 24, 28, 175) : QColor(243, 243, 243, 185))
+                                     : (isDark ? QColor(32, 32, 32) : QColor(243, 243, 243));
+        p.fillRect(rect(), chromeBg);
+
+        const QRectF cardRect(sideW + 4.0, 6.0, std::max(0, width() - sideW - 12), std::max(0, height() - 14));
+        if (cardRect.width() > 20 && cardRect.height() > 20) {
+            const QColor cardBg = isDark ? QColor(39, 39, 42, mica ? 225 : 255) : QColor(255, 255, 255, mica ? 235 : 255);
+            const QColor cardBorder = isDark ? QColor(255, 255, 255, 18) : QColor(0, 0, 0, 18);
+            p.setPen(QPen(cardBorder, 1.0));
+            p.setBrush(cardBg);
+            p.drawRoundedRect(cardRect, 8.0, 8.0);
+        }
+        return;
+    }
+
+    if (style == ModernPlatformStyle::Windows10) {
+        const QColor sideBg = isDark ? QColor(31, 31, 31) : QColor(230, 230, 230);
+        const QColor contentBg = isDark ? QColor(43, 43, 43) : QColor(255, 255, 255);
+        const QColor div = isDark ? QColor(56, 56, 56) : QColor(205, 205, 205);
+        p.fillRect(0, 0, sideW, height(), sideBg);
+        p.fillRect(sideW, 0, width() - sideW, height(), contentBg);
+        p.fillRect(sideW, 0, 1, height(), div);
+        return;
+    }
+
+    const QColor sideBg = palette().color(QPalette::Window);
+    const QColor contentBg = palette().color(QPalette::Base);
+    const QColor div = palette().color(QPalette::Mid);
+    p.fillRect(0, 0, sideW, height(), sideBg);
+    p.fillRect(sideW, 0, width() - sideW, height(), contentBg);
+    p.fillRect(sideW, 0, 1, height(), div);
+}
+
 void PageDialog::applyLiquidGlassChrome(bool enabled)
 {
     if (!m_container) {
         return;
     }
+    const bool useMacNativeChrome = (activeModernPlatformStyle() == ModernPlatformStyle::MacOS);
     if (enabled) {
-        m_container->applyLiquidGlassStyle(true, false, 10);
-        setAttribute(Qt::WA_TranslucentBackground, true);
-        m_container->setAttribute(Qt::WA_TranslucentBackground, true);
-        MacLiquidGlass::applySidebarWindowGlass(this, m_container->sidebarWidth(), true);
+        m_container->applyLiquidGlassStyle(true, false, 10, useMacNativeChrome ? 42 : 12);
+        if (useMacNativeChrome) {
+#ifdef Q_OS_MACOS
+            setAttribute(Qt::WA_TranslucentBackground, true);
+            m_container->setAttribute(Qt::WA_TranslucentBackground, true);
+            MacLiquidGlass::applySidebarWindowGlass(this, m_container->sidebarWidth(), true);
+#endif
+        } else {
+#ifdef Q_OS_MACOS
+            MacLiquidGlass::removeSidebarWindowGlass(this);
+#endif
+            m_container->setAttribute(Qt::WA_TranslucentBackground, true);
+#ifdef Q_OS_WIN
+            WinFluent::applyWindowMica(this, true);
+#else
+            setAttribute(Qt::WA_TranslucentBackground, false);
+#endif
+        }
     } else {
+#ifdef Q_OS_MACOS
         MacLiquidGlass::removeSidebarWindowGlass(this);
+#endif
+#ifdef Q_OS_WIN
+        WinFluent::removeWindowMica(this);
+#endif
         setAttribute(Qt::WA_TranslucentBackground, false);
         m_container->setAttribute(Qt::WA_TranslucentBackground, false);
         m_container->applyLiquidGlassStyle(false);
     }
+    update();
 }
-#endif
 
 void PageDialog::accept()
 {

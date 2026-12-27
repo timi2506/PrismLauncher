@@ -49,6 +49,7 @@
 
 class QPushButton;
 class PageContainer;
+class ModernConsoleTopBar;
 class InstanceWindow : public QMainWindow, public BasePageContainer {
     Q_OBJECT
 
@@ -80,13 +81,12 @@ class InstanceWindow : public QMainWindow, public BasePageContainer {
    protected:
     bool event(QEvent* event) override;
     void closeEvent(QCloseEvent*) override;
+    void paintEvent(QPaintEvent* event) override;
 
    private:
     void updateButtons();
-#ifdef Q_OS_MACOS
     void applyLiquidGlassChrome(bool enabled);
     void syncLiquidGlassToolbar();
-#endif
 
    private:
     LaunchTask* m_proc;
@@ -98,11 +98,10 @@ class InstanceWindow : public QMainWindow, public BasePageContainer {
     QWidget* m_bottomButtonsWidget = nullptr;
     QPushButton* m_closeButton = nullptr;
     QToolButton* m_launchButton = nullptr;
-#ifdef Q_OS_MACOS
     QPushButton* m_glassLaunchButton = nullptr;
     QPushButton* m_glassLaunchMenuButton = nullptr;
+    ModernConsoleTopBar* m_modernConsoleBar = nullptr;
     bool m_liquidGlassChrome = false;
-#endif
     QPushButton* m_restartButton = nullptr;
     QPushButton* m_killButton = nullptr;
 };

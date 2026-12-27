@@ -49,10 +49,15 @@
 #include "InstancePageProvider.h"
 
 #include "icons/IconList.h"
+#include "ui/modern/ModernChromeWidgets.h"
+#include "ui/themes/ThemeManager.h"
 #ifdef Q_OS_MACOS
 #include "ui/macos/MacLiquidGlass.h"
-#include "ui/themes/ThemeManager.h"
 #endif
+#ifdef Q_OS_WIN
+#include "ui/win/WinFluent.h"
+#endif
+#include <QPainter>
 
 InstanceWindow::InstanceWindow(MinecraftInstance* instance, QWidget* parent) : QMainWindow(parent), m_instance(instance)
 {
@@ -100,7 +105,6 @@ InstanceWindow::InstanceWindow(MinecraftInstance* instance, QWidget* parent) : Q
         horizontalLayout->addWidget(m_launchButton);
         connect(m_launchButton, &QPushButton::clicked, this, [this] { APPLICATION->launch(m_instance); });
 
-#ifdef Q_OS_MACOS
         m_glassLaunchButton = new QPushButton(this);
         m_glassLaunchButton->setText(tr("Launch"));
         m_glassLaunchButton->setToolTip(tr("Launch the instance"));
@@ -115,7 +119,6 @@ InstanceWindow::InstanceWindow(MinecraftInstance* instance, QWidget* parent) : Q
         m_glassLaunchMenuButton->setProperty("prismGlassCircle", true);
         m_glassLaunchMenuButton->setProperty("prismGlassSymbol", QStringLiteral("ellipsis"));
         horizontalLayout->addWidget(m_glassLaunchMenuButton);
-#endif
 
         m_restartButton = new QPushButton(this);
         m_restartButton->setText(tr("&Restart"));
@@ -171,12 +174,10 @@ InstanceWindow::InstanceWindow(MinecraftInstance* instance, QWidget* parent) : Q
         static_cast<ManagedPackPage*>(m_container->getPage("managed_pack"))->setInstanceWindow(this);
     }
 
-#ifdef Q_OS_MACOS
     connect(m_container, &PageContainer::selectedPageChanged, this, [this](BasePage*, BasePage*) {
         syncLiquidGlassToolbar();
     });
     applyLiquidGlassChrome(APPLICATION->themeManager()->isLiquidGlassActive());
-#endif
 
     show();
 }
@@ -192,16 +193,12 @@ void InstanceWindow::on_instanceStatusChanged(BaseInstance::Status, BaseInstance
 void InstanceWindow::updateButtons()
 {
     const bool running = m_instance->isRunning();
-#ifdef Q_OS_MACOS
     const bool liquidGlass = APPLICATION->themeManager()->isLiquidGlassActive();
     m_launchButton->setVisible(!liquidGlass && !running);
     m_glassLaunchButton->setVisible(liquidGlass && !running);
     m_glassLaunchMenuButton->setVisible(liquidGlass && !running);
     m_glassLaunchButton->setEnabled(m_instance->canLaunch());
     m_glassLaunchMenuButton->setEnabled(m_instance->canLaunch());
-#else
-    m_launchButton->setVisible(!running);
-#endif
     m_restartButton->setVisible(running);
 
     m_launchButton->setEnabled(m_instance->canLaunch());
@@ -215,10 +212,8 @@ void InstanceWindow::updateButtons()
         launchMenu = new QMenu(this);
     m_instance->populateLaunchMenu(launchMenu);
     m_launchButton->setMenu(launchMenu);
-#ifdef Q_OS_MACOS
     m_glassLaunchMenuButton->setMenu(launchMenu);
     syncLiquidGlassToolbar();
-#endif
 }
 
 void InstanceWindow::instanceLaunchTaskChanged(LaunchTask* proc)
@@ -257,7 +252,6 @@ bool InstanceWindow::event(QEvent* event)
     if (event->type() == QEvent::WindowDeactivate && !m_ignoreDeactivate) {
         m_container->selectedPage()->apply();
     }
-#ifdef Q_OS_MACOS
     if (event->type() == QEvent::Show) {
         if (APPLICATION->themeManager()->isLiquidGlassActive()) {
             applyLiquidGlassChrome(true);
@@ -266,34 +260,126 @@ bool InstanceWindow::event(QEvent* event)
         applyLiquidGlassChrome(APPLICATION->themeManager()->isLiquidGlassActive());
         updateButtons();
     }
-#endif
     return QMainWindow::event(event);
 }
 
-#ifdef Q_OS_MACOS
+void InstanceWindow::paintEvent(QPaintEvent* event)
+{
+    if (!m_liquidGlassChrome) {
+        QMainWindow::paintEvent(event);
+        return;
+    }
+
+    const ModernPlatformStyle style = activeModernPlatformStyle();
+    bool mica = false;
+#ifdef Q_OS_WIN
+    mica = WinFluent::isMicaActive(this);
+#endif
+    if (style == ModernPlatformStyle::MacOS && !mica) {
+        QMainWindow::paintEvent(event);
+        return;
+    }
+
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    const int sideW = m_container ? m_container->sidebarWidth() : 190;
+    const bool isDark = isModernDarkPalette(palette());
+
+    if (style == ModernPlatformStyle::Windows11) {
+        const QColor chromeBg = mica ? (isDark ? QColor(24, 24, 28, 175) : QColor(243, 243, 243, 185))
+                                     : (isDark ? QColor(32, 32, 32) : QColor(243, 243, 243));
+        p.fillRect(rect(), chromeBg);
+
+        const int topH = (m_modernConsoleBar && m_modernConsoleBar->isVisible()) ? m_modernConsoleBar->height() : 0;
+        const QRectF cardRect(sideW + 4.0, topH + 4.0, std::max(0, width() - sideW - 12), std::max(0, height() - topH - 12));
+        if (cardRect.width() > 20 && cardRect.height() > 20) {
+            const QColor cardBg = isDark ? QColor(39, 39, 42, mica ? 225 : 255) : QColor(255, 255, 255, mica ? 235 : 255);
+            const QColor cardBorder = isDark ? QColor(255, 255, 255, 18) : QColor(0, 0, 0, 18);
+            p.setPen(QPen(cardBorder, 1.0));
+            p.setBrush(cardBg);
+            p.drawRoundedRect(cardRect, 8.0, 8.0);
+        }
+        return;
+    }
+
+    if (style == ModernPlatformStyle::Windows10) {
+        const QColor sideBg = isDark ? QColor(31, 31, 31) : QColor(230, 230, 230);
+        const QColor contentBg = isDark ? QColor(43, 43, 43) : QColor(255, 255, 255);
+        const QColor div = isDark ? QColor(56, 56, 56) : QColor(205, 205, 205);
+        p.fillRect(0, 0, sideW, height(), sideBg);
+        p.fillRect(sideW, 0, width() - sideW, height(), contentBg);
+        p.fillRect(sideW, 0, 1, height(), div);
+        return;
+    }
+
+    const QColor sideBg = palette().color(QPalette::Window);
+    const QColor contentBg = palette().color(QPalette::Base);
+    const QColor div = palette().color(QPalette::Mid);
+    p.fillRect(0, 0, sideW, height(), sideBg);
+    p.fillRect(sideW, 0, width() - sideW, height(), contentBg);
+    p.fillRect(sideW, 0, 1, height(), div);
+}
+
 void InstanceWindow::applyLiquidGlassChrome(bool enabled)
 {
     m_liquidGlassChrome = enabled;
+    const bool useMacNativeChrome = (activeModernPlatformStyle() == ModernPlatformStyle::MacOS);
     if (enabled) {
         if (m_bottomButtonsWidget) {
             m_bottomButtonsWidget->hide();
         }
-        m_container->applyLiquidGlassStyle(true, true, 4, 6);
-        setAttribute(Qt::WA_TranslucentBackground, true);
-        m_container->setAttribute(Qt::WA_TranslucentBackground, true);
+        if (useMacNativeChrome) {
+            if (m_modernConsoleBar) {
+                m_modernConsoleBar->hide();
+            }
+            m_container->applyLiquidGlassStyle(true, true, 4, 6);
+#ifdef Q_OS_MACOS
+            setAttribute(Qt::WA_TranslucentBackground, true);
+            m_container->setAttribute(Qt::WA_TranslucentBackground, true);
 
-        MacLiquidGlass::applySidebarWindowGlass(this, m_container->sidebarWidth(), true);
+            MacLiquidGlass::applySidebarWindowGlass(this, m_container->sidebarWidth(), true);
 
-        MacLiquidGlass::ConsoleToolbarCallbacks cb;
-        cb.onHelp = [this] { m_container->help(); };
-        cb.onLaunch = [this] { APPLICATION->launch(m_instance); };
-        cb.onRestart = [this] { restartInstance(); };
-        cb.onKill = [this] { APPLICATION->kill(m_instance); };
-        cb.launchMenu = m_launchButton ? m_launchButton->menu() : nullptr;
-        MacLiquidGlass::configureConsoleWindowToolbar(this, cb);
+            MacLiquidGlass::ConsoleToolbarCallbacks cb;
+            cb.onHelp = [this] { m_container->help(); };
+            cb.onLaunch = [this] { APPLICATION->launch(m_instance); };
+            cb.onRestart = [this] { restartInstance(); };
+            cb.onKill = [this] { APPLICATION->kill(m_instance); };
+            cb.launchMenu = m_launchButton ? m_launchButton->menu() : nullptr;
+            MacLiquidGlass::configureConsoleWindowToolbar(this, cb);
+#endif
+        } else {
+#ifdef Q_OS_MACOS
+            MacLiquidGlass::removeSidebarWindowGlass(this);
+#endif
+            if (!m_modernConsoleBar) {
+                m_modernConsoleBar = new ModernConsoleTopBar(m_container);
+                connect(m_modernConsoleBar, &ModernConsoleTopBar::helpRequested, m_container, &PageContainer::help);
+                connect(m_modernConsoleBar, &ModernConsoleTopBar::launchRequested, this, [this] { APPLICATION->launch(m_instance); });
+                connect(m_modernConsoleBar, &ModernConsoleTopBar::restartRequested, this, &InstanceWindow::restartInstance);
+                connect(m_modernConsoleBar, &ModernConsoleTopBar::killRequested, this, [this] { APPLICATION->kill(m_instance); });
+                m_container->setTopBarWidget(m_modernConsoleBar);
+            }
+            m_modernConsoleBar->setLaunchMenu(m_launchButton ? m_launchButton->menu() : nullptr);
+            m_modernConsoleBar->show();
+            m_container->applyLiquidGlassStyle(true, true, 4, 8);
+            m_container->setAttribute(Qt::WA_TranslucentBackground, true);
+#ifdef Q_OS_WIN
+            WinFluent::applyWindowMica(this, true);
+#else
+            setAttribute(Qt::WA_TranslucentBackground, false);
+#endif
+        }
         syncLiquidGlassToolbar();
     } else {
+#ifdef Q_OS_MACOS
         MacLiquidGlass::removeSidebarWindowGlass(this);
+#endif
+#ifdef Q_OS_WIN
+        WinFluent::removeWindowMica(this);
+#endif
+        if (m_modernConsoleBar) {
+            m_modernConsoleBar->hide();
+        }
         setAttribute(Qt::WA_TranslucentBackground, false);
         m_container->setAttribute(Qt::WA_TranslucentBackground, false);
         m_container->applyLiquidGlassStyle(false);
@@ -301,6 +387,7 @@ void InstanceWindow::applyLiquidGlassChrome(bool enabled)
             m_bottomButtonsWidget->show();
         }
     }
+    update();
 }
 
 void InstanceWindow::syncLiquidGlassToolbar()
@@ -311,10 +398,17 @@ void InstanceWindow::syncLiquidGlassToolbar()
     const bool running = m_instance->isRunning();
     const QString pageName =
         m_container && m_container->selectedPage() ? m_container->selectedPage()->displayName() : QString();
-    MacLiquidGlass::updateConsoleToolbarState(
-        this, m_instance->name(), pageName, running, m_instance->canLaunch(), running && !m_restartQueued);
-}
+    if (m_modernConsoleBar && activeModernPlatformStyle() != ModernPlatformStyle::MacOS) {
+        m_modernConsoleBar->setLaunchMenu(m_launchButton ? m_launchButton->menu() : nullptr);
+        m_modernConsoleBar->updateState(m_instance->name(), pageName, running, m_instance->canLaunch(), running && !m_restartQueued);
+    }
+#ifdef Q_OS_MACOS
+    if (activeModernPlatformStyle() == ModernPlatformStyle::MacOS) {
+        MacLiquidGlass::updateConsoleToolbarState(
+            this, m_instance->name(), pageName, running, m_instance->canLaunch(), running && !m_restartQueued);
+    }
 #endif
+}
 
 void InstanceWindow::closeEvent(QCloseEvent* event)
 {

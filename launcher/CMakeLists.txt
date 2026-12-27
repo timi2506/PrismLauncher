@@ -1155,6 +1155,14 @@ SET(LAUNCHER_SOURCES
     ui/instanceview/InstanceDelegate.h
     ui/instanceview/VisualGroup.cpp
     ui/instanceview/VisualGroup.h
+
+    # Cross-platform modern theme & widgets
+    ui/themes/LiquidGlassTheme.h
+    ui/themes/LiquidGlassTheme.cpp
+    ui/macos/LiquidGlassWidgets.h
+    ui/macos/LiquidGlassWidgets.cpp
+    ui/modern/ModernChromeWidgets.h
+    ui/modern/ModernChromeWidgets.cpp
 )
 
 if (APPLE)
@@ -1257,17 +1265,37 @@ if (APPLE)
     set(LAUNCHER_SOURCES
         ${LAUNCHER_SOURCES}
         ui/themes/ThemeManager.mm
-        ui/themes/LiquidGlassTheme.h
-        ui/themes/LiquidGlassTheme.cpp
         ui/macos/MacLiquidGlass.h
         ui/macos/MacLiquidGlass.mm
         ui/macos/MacLiquidGlassButtons.h
         ui/macos/MacLiquidGlassButtons.cpp
-        ui/macos/LiquidGlassWidgets.h
-        ui/macos/LiquidGlassWidgets.cpp
         "${PRISM_SWIFT_OBJ}"
         "${PRISM_SWIFT_HDR}"
     )
+elseif (WIN32)
+    set(LAUNCHER_SOURCES
+        ${LAUNCHER_SOURCES}
+        ui/win/WinFluent.h
+        ui/win/WinFluent.cpp
+        ui/win/WinXamlIslands.h
+        ui/win/WinXamlIslands.cpp
+    )
+    if (MSVC)
+        include(CMakePushCheckState)
+        include(CheckIncludeFileCXX)
+        cmake_push_check_state()
+        set(CMAKE_REQUIRED_QUIET TRUE)
+        set(CMAKE_REQUIRED_FLAGS "/std:c++20 /EHsc")
+        check_include_file_cxx("winrt/Windows.UI.Xaml.Hosting.h" PRISM_HAS_WINRT_XAML_ISLANDS)
+        cmake_pop_check_state()
+        if (PRISM_HAS_WINRT_XAML_ISLANDS)
+            set_source_files_properties(ui/win/WinXamlIslands.cpp PROPERTIES
+                SKIP_PRECOMPILE_HEADERS TRUE
+                COMPILE_DEFINITIONS "PRISM_ENABLE_WIN_XAML_ISLANDS=1"
+                COMPILE_OPTIONS "/bigobj"
+            )
+        endif()
+    endif()
 endif()
 
 if (NOT Apple)

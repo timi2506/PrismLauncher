@@ -93,6 +93,7 @@ class PageContainer : public QWidget, public BasePageContainer {
     void changeEvent(QEvent*) override;
 
     void hidePageList() { m_pageList->hide(); }
+    void setTopBarWidget(QWidget* widget);
     void applyLiquidGlassStyle(bool enabled, bool hideHeader = false, int topContentMargin = 10, int sidebarTopPadding = 42);
     int sidebarWidth() const;
 

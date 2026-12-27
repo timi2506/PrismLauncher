@@ -18,12 +18,14 @@
 
 #include "HintOverrideProxyStyle.h"
 
-#ifdef Q_OS_MACOS
 #include <QPainter>
 #include <QPainterPath>
 #include <QStyleOption>
 #include <cmath>
-#endif
+
+#include "Application.h"
+#include "ui/modern/ModernChromeWidgets.h"
+#include "ui/themes/ThemeManager.h"
 
 HintOverrideProxyStyle::HintOverrideProxyStyle(QStyle* style) : QProxyStyle(style)
 {
@@ -52,14 +54,21 @@ int HintOverrideProxyStyle::styleHint(QStyle::StyleHint hint,
     return QProxyStyle::styleHint(hint, option, widget, returnData);
 }
 
-#ifdef Q_OS_MACOS
 void HintOverrideProxyStyle::drawPrimitive(QStyle::PrimitiveElement element,
                                            const QStyleOption* option,
                                            QPainter* painter,
                                            const QWidget* widget) const
 {
-    if (element == QStyle::PE_IndicatorItemViewItemCheck && baseStyle() &&
-        baseStyle()->objectName().compare(QStringLiteral("macos"), Qt::CaseInsensitive) == 0) {
+    const QString styleName = baseStyle() ? baseStyle()->objectName() : QString();
+    const bool isMacStyle = styleName.compare(QStringLiteral("macos"), Qt::CaseInsensitive) == 0;
+    const bool isFusionStyle = styleName.compare(QStringLiteral("fusion"), Qt::CaseInsensitive) == 0;
+    const bool isModernTheme = APPLICATION && APPLICATION->themeManager() && APPLICATION->themeManager()->isLiquidGlassActive();
+    const bool handleItemCheck =
+        (element == QStyle::PE_IndicatorItemViewItemCheck) && (isMacStyle || (isModernTheme && isFusionStyle && isWindowsModernStyle()));
+    const bool handleWidgetCheck =
+        (element == QStyle::PE_IndicatorCheckBox) && isModernTheme && isFusionStyle && isWindowsModernStyle();
+
+    if (handleItemCheck || handleWidgetCheck) {
         if (!option || !painter) {
             return;
         }
@@ -115,4 +124,3 @@ void HintOverrideProxyStyle::drawPrimitive(QStyle::PrimitiveElement element,
 
     QProxyStyle::drawPrimitive(element, option, painter, widget);
 }
-#endif
